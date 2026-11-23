@@ -1,0 +1,25 @@
+{
+  "name": "note-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Hybrid Notion + Obsidian Collaborative Second Brain Monorepo (Demo)",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm run dev --workspace=@note/api\" \"npm run dev --workspace=@note/web\"",
+    "dev:api": "npm run dev --workspace=@note/api",
+    "dev:web": "npm run dev --workspace=@note/web",
+    "build": "npm run build --workspace=@note/shared-types && npm run build --workspace=@note/editor-core && npm run build --workspace=@note/sync-engine && npm run build --workspace=@note/api && npm run build --workspace=@note/web",
+    "test": "npm run test --workspace=@note/editor-core && npm run test --workspace=@note/sync-engine"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,251 @@
+// Production Prisma Schema Blueprint (PostgreSQL + pgvector)
+// Run `CREATE EXTENSION IF NOT EXISTS vector;` before applying migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceType {
+  PERSONAL
+  TEAM
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum SharePermission {
+  VIEW
+  COMMENT
+  EDIT
+}
+
+enum AttachmentStatus {
+  PENDING
+  ACTIVE
+  ORPHANED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String?  @map("password_hash")
+  fullName     String   @map("full_name")
+  avatarUrl    String?  @map("avatar_url")
+  totpSecret   String?  @map("totp_secret")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  workspaces WorkspaceMember[]
+  notes      Note[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String        @id @default(uuid())
+  name      String
+  type      WorkspaceType @default(PERSONAL)
+  ownerId   String        @map("owner_id")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  members WorkspaceMember[]
+  folders Folder[]
+  notes   Note[]
+  tags    Tag[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  workspaceId String        @map("workspace_id")
+  userId      String        @map("user_id")
+  role        WorkspaceRole @default(MEMBER)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model Folder {
+  id          String    @id @default(uuid())
+  workspaceId String    @map("workspace_id")
+  parentId    String?   @map("parent_id")
+  name        String
+  icon        String?
+  sortOrder   Int       @default(0) @map("sort_order")
+  version     Int       @default(1)
+  deletedAt   DateTime? @map("deleted_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent    Folder?   @relation("FolderTree", fields: [parentId], references: [id])
+  children  Folder[]  @relation("FolderTree")
+  notes     Note[]
+
+  @@index([workspaceId, parentId, deletedAt])
+  @@map("folders")
+}
+
+model Note {
+  id            String    @id @default(uuid())
+  workspaceId   String    @map("workspace_id")
+  folderId      String?   @map("folder_id")
+  authorId      String    @map("author_id")
+  title         String    @default("Untitled")
+  contentBlocks Json      @default("[]") @map("content_blocks")
+  plainText     String    @default("") @map("plain_text")
+  yjsState      Bytes?    @map("yjs_state")
+  isEncrypted   Boolean   @default(false) @map("is_encrypted")
+  isPinned      Boolean   @default(false) @map("is_pinned")
+  isArchived    Boolean   @default(false) @map("is_archived")
+  version       Int       @default(1)
+  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  folder        Folder?         @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  author        User            @relation(fields: [authorId], references: [id])
+  outgoingLinks NoteLink[]      @relation("SourceNote")
+  incomingLinks NoteLink[]      @relation("TargetNote")
+  embeddings    NoteEmbedding[]
+  tags          NoteTag[]
+  attachments   Attachment[]
+  versions      NoteVersion[]
+  shares        NoteShare[]
+
+  @@index([workspaceId, deletedAt, updatedAt])
+  @@map("notes")
+}
+
+model NoteLink {
+  id           String   @id @default(uuid())
+  sourceNoteId String   @map("source_note_id")
+  targetNoteId String   @map("target_note_id")
+  anchorText   String?  @map("anchor_text")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  sourceNote Note @relation("SourceNote", fields: [sourceNoteId], references: [id], onDelete: Cascade)
+  targetNote Note @relation("TargetNote", fields: [targetNoteId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceNoteId, targetNoteId])
+  @@index([targetNoteId])
+  @@map("note_links")
+}
+
+model NoteEmbedding {
+  id           String                       @id @default(uuid())
+  noteId       String                       @map("note_id")
+  chunkIndex   Int                          @map("chunk_index")
+  chunkContent String                       @map("chunk_content")
+  embedding    Unsupported("vector(1536)")?
+  updatedAt    DateTime                     @updatedAt @map("updated_at")
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId])
+  @@map("note_embeddings")
+}
+
+model Tag {
+  id          String    @id @default(uuid())
+  workspaceId String    @map("workspace_id")
+  name        String
+  color       String?
+  deletedAt   DateTime? @map("deleted_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  notes     NoteTag[]
+
+  @@unique([workspaceId, name])
+  @@map("tags")
+}
+
+model NoteTag {
+  noteId String @map("note_id")
+  tagId  String @map("tag_id")
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, tagId])
+  @@map("note_tags")
+}
+
+model Attachment {
+  id         String           @id @default(uuid())
+  noteId     String           @map("note_id")
+  fileName   String           @map("file_name")
+  mimeType   String           @map("mime_type")
+  fileSize   BigInt           @map("file_size")
+  storageKey String           @map("storage_key")
+  status     AttachmentStatus @default(PENDING)
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("attachments")
+}
+
+model NoteVersion {
+  id              String   @id @default(uuid())
+  noteId          String   @map("note_id")
+  editedBy        String   @map("edited_by")
+  snapshotContent Json     @map("snapshot_content")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId, createdAt])
+  @@map("note_versions")
+}
+
+model NoteShare {
+  id               String          @id @default(uuid())
+  noteId           String          @map("note_id")
+  sharedWithUserId String?         @map("shared_with_user_id")
+  publicToken      String?         @unique @map("public_token")
+  permission       SharePermission @default(VIEW)
+  expiresAt        DateTime?       @map("expires_at")
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@map("note_shares")
+}
+
+model UsageQuota {
+  workspaceId      String   @id @map("workspace_id")
+  aiTokensUsed     Int      @default(0) @map("ai_tokens_used")
+  aiTokensLimit    Int      @default(100000) @map("ai_tokens_limit")
+  storageBytesUsed BigInt   @default(0) @map("storage_bytes_used")
+  storageLimit     BigInt   @default(1073741824) @map("storage_limit")
+  resetAt          DateTime @map("reset_at")
+
+  @@map("usage_quotas")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  workspaceId String?  @map("workspace_id")
+  actorId     String   @map("actor_id")
+  action      String
+  targetType  String?  @map("target_type")
+  targetId    String?  @map("target_id")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}

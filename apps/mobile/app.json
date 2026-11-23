@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "NoteFlow",
+    "slug": "noteflow-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-secure-store"]
+  }
+}

@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-elevated: #f1f1ef;
+  --text-primary: #1f2328;
+  --text-muted: #656d76;
+  --border-subtle: #e5e7eb;
+  --accent: #6366f1;
+  --accent-soft: rgba(99, 102, 241, 0.12);
+}
+
+.dark {
+  --bg-primary: #121214;
+  --bg-sidebar: #18181b;
+  --bg-elevated: #202024;
+  --text-primary: #e4e4e7;
+  --text-muted: #a1a1aa;
+  --border-subtle: #27272a;
+  --accent: #818cf8;
+  --accent-soft: rgba(129, 140, 248, 0.16);
+}
+
+html,
+body {
+  height: 100%;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Inter', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.3);
+  border-radius: 9999px;
+}
+
+@keyframes folderSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-folder-in {
+  animation: folderSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}

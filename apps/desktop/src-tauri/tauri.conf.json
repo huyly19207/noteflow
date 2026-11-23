@@ -1,0 +1,26 @@
+{
+  "productName": "NoteFlow",
+  "version": "0.1.0",
+  "identifier": "app.noteflow.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev --workspace=@note/web",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm run build:tauri --workspace=@note/web",
+    "frontendDist": "../../apps/web/out"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "NoteFlow — Collaborative Second Brain",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' http://localhost:4000 ws://localhost:4000 https://api.noteflow.app wss://api.noteflow.app; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline';"
+    }
+  }
+}
