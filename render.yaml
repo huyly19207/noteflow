@@ -1,0 +1,50 @@
+# Render Blueprint — 1-Click Free Tier Deployment for NoteFlow Backend API + WebSocket
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: noteflow-api
+    runtime: node
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v1/health
+    buildCommand: >-
+      npm ci &&
+      npm run build --workspace=@note/shared-types &&
+      npm run build --workspace=@note/editor-core &&
+      npm run build --workspace=@note/sync-engine &&
+      npm run db:generate --workspace=@note/api &&
+      npm run build --workspace=@note/api
+    startCommand: npm run start:prod --workspace=@note/api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_DRIVER
+        value: prisma
+      - key: TRUST_PROXY
+        value: "1"
+      - key: LOG_FORMAT
+        value: json
+      - key: SEED_DEMO_ON_EMPTY
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: UPLOAD_SIGNING_SECRET
+        generateValue: true
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001

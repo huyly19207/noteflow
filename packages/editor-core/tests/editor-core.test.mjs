@@ -4,9 +4,11 @@ import {
   extractWikiLinks,
   extractInlineTags,
   blocksToMarkdown,
+  blocksToPlainText,
   markdownToBlocks,
   escapeHtml,
   isSafeUrl,
+  isSafeImageUrl,
   buildBacklinkSnippet,
 } from '../dist/index.js';
 
@@ -50,4 +52,46 @@ test('XSS sanitization blocks dangerous URLs and escapes script tags', () => {
 test('buildBacklinkSnippet extracts surrounding context', () => {
   const snippet = buildBacklinkSnippet('Đây là ghi chú về [[Graph View]] rất hữu ích.', 'Graph View', 10);
   assert.ok(snippet.includes('[[Graph View]]'));
+});
+
+test('table, mermaid, toggle, and image blocks serialize cleanly and block unsafe image URLs', () => {
+  const md = [
+    '| Tên | Vai trò |',
+    '| --- | --- |',
+    '| Alice | Owner |',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A --> B',
+    '```',
+    '',
+    '![Sơ đồ](https://example.com/diagram.png)',
+    '![XSS](javascript:alert(1))',
+  ].join('\n');
+
+  const blocks = markdownToBlocks(md);
+  assert.equal(blocks[0].type, 'table');
+  assert.deepEqual(blocks[0].rows, [
+    ['Tên', 'Vai trò'],
+    ['Alice', 'Owner'],
+  ]);
+  assert.equal(blocks[1].type, 'mermaid');
+  assert.ok(blocks[1].content.includes('A --> B'));
+  assert.equal(blocks[2].type, 'image');
+  assert.equal(blocks[2].url, 'https://example.com/diagram.png');
+  // Unsafe javascript: image must NOT be parsed as an image block
+  assert.notEqual(blocks[3].type, 'image');
+
+  assert.equal(isSafeImageUrl('data:image/svg+xml;base64,PHN2Zz4='), false);
+  assert.equal(isSafeImageUrl('data:image/png;base64,iVBORw0KGgo='), true);
+
+  const toggleBlock = { id: 't1', type: 'toggle', content: 'Chi tiết', details: 'Nội dung ẩn' };
+  const plain = blocksToPlainText([blocks[0], toggleBlock]);
+  assert.ok(plain.includes('Alice Owner'));
+  assert.ok(plain.includes('Nội dung ẩn'));
+
+  const outMd = blocksToMarkdown('Rich Blocks', [...blocks.slice(0, 3), toggleBlock]);
+  assert.ok(outMd.includes('| Alice | Owner |'));
+  assert.ok(outMd.includes('```mermaid'));
+  assert.ok(outMd.includes('<details>'));
 });

@@ -22,7 +22,7 @@ interface GraphViewProps {
   onSelectNote: (noteId: string) => void;
 }
 
-export function GraphView({
+export const GraphView = React.memo(function GraphView({
   graph,
   activeNoteId,
   mode,
@@ -34,6 +34,7 @@ export function GraphView({
   const nodesRef = useRef<SimNode[]>([]);
   const dragNodeRef = useRef<SimNode | null>(null);
   const movedRef = useRef(false);
+  const wakeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -69,8 +70,11 @@ export function GraphView({
     if (!ctx) return;
 
     let animId = 0;
+    let running = false;
+    let settledFrames = 0;
 
     const tick = () => {
+      running = true;
       const dpr = window.devicePixelRatio || 1;
       const width = canvas.clientWidth || 300;
       const height = canvas.clientHeight || 280;
@@ -89,7 +93,6 @@ export function GraphView({
       // Force simulation step
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
-        // Pull gently toward center
         a.vx += (width / 2 - a.x) * 0.008;
         a.vy += (height / 2 - a.y) * 0.008;
 
@@ -126,10 +129,12 @@ export function GraphView({
         dst.vy -= fy;
       }
 
+      let kineticEnergy = 0;
       for (const n of nodes) {
         if (dragNodeRef.current?.id === n.id) continue;
         n.vx *= 0.82;
         n.vy *= 0.82;
+        kineticEnergy += Math.abs(n.vx) + Math.abs(n.vy);
         n.x = Math.max(24, Math.min(width - 24, n.x + n.vx));
         n.y = Math.max(24, Math.min(height - 24, n.y + n.vy));
       }
@@ -191,11 +196,33 @@ export function GraphView({
       }
 
       ctx.restore();
-      animId = requestAnimationFrame(tick);
+
+      // Idle sleep: stop 60fps rAF loop once graph physics settles to save CPU & battery
+      if (!dragNodeRef.current && kineticEnergy < 0.12) {
+        settledFrames += 1;
+      } else {
+        settledFrames = 0;
+      }
+
+      if (settledFrames < 18) {
+        animId = requestAnimationFrame(tick);
+      } else {
+        running = false;
+      }
     };
 
-    animId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(animId);
+    const wake = () => {
+      settledFrames = 0;
+      if (!running) {
+        animId = requestAnimationFrame(tick);
+      }
+    };
+    wakeRef.current = wake;
+    wake();
+    return () => {
+      wakeRef.current = null;
+      cancelAnimationFrame(animId);
+    };
   }, [graph, activeNoteId, hoveredId, mode]);
 
   const findNodeAt = (clientX: number, clientY: number): SimNode | null => {
@@ -253,6 +280,7 @@ export function GraphView({
             const node = findNodeAt(e.clientX, e.clientY);
             dragNodeRef.current = node;
             movedRef.current = false;
+            if (node) wakeRef.current?.();
           }}
           onMouseMove={(e) => {
             const canvas = canvasRef.current;
@@ -262,6 +290,7 @@ export function GraphView({
               dragNodeRef.current.x = e.clientX - rect.left;
               dragNodeRef.current.y = e.clientY - rect.top;
               movedRef.current = true;
+              wakeRef.current?.();
               return;
             }
             const hit = findNodeAt(e.clientX, e.clientY);
@@ -285,4 +314,4 @@ export function GraphView({
       </div>
     </div>
   );
-}
+});

@@ -52,7 +52,18 @@ export function extractInlineTags(text: string): string[] {
  */
 export function blocksToPlainText(blocks: NoteBlock[]): string {
   return blocks
-    .map((block) => block.content.trim())
+    .map((block) => {
+      if (block.type === 'toggle') {
+        return [block.content, block.details ?? ''].map((s) => s.trim()).filter(Boolean).join('\n');
+      }
+      if (block.type === 'table' && Array.isArray(block.rows)) {
+        return block.rows.map((row) => row.join(' ')).join('\n').trim();
+      }
+      if (block.type === 'image') {
+        return (block.caption || block.content || '').trim();
+      }
+      return block.content.trim();
+    })
     .filter(Boolean)
     .join('\n');
 }
@@ -89,9 +100,31 @@ export function blocksToMarkdown(title: string, blocks: NoteBlock[]): string {
       case 'code':
         lines.push(`\`\`\`${block.language ?? ''}\n${block.content}\n\`\`\``);
         break;
+      case 'mermaid':
+        lines.push(`\`\`\`mermaid\n${block.content}\n\`\`\``);
+        break;
       case 'math':
         lines.push(`$$\n${block.content}\n$$`);
         break;
+      case 'toggle':
+        lines.push(`<details>\n<summary>${escapeHtml(block.content)}</summary>\n\n${block.details ?? ''}\n</details>`);
+        break;
+      case 'table': {
+        const rows = block.rows && block.rows.length > 0 ? block.rows : [['Cột 1', 'Cột 2'], ['', '']];
+        const header = `| ${rows[0].join(' | ')} |`;
+        const sep = `| ${rows[0].map(() => '---').join(' | ')} |`;
+        const body = rows.slice(1).map((r) => `| ${r.join(' | ')} |`);
+        lines.push([header, sep, ...body].join('\n'));
+        break;
+      }
+      case 'image': {
+        const safeUrl = block.url && isSafeImageUrl(block.url) ? block.url : '';
+        const alt = (block.caption || block.content || 'image').replace(/[\[\]]/g, '');
+        if (safeUrl) {
+          lines.push(`![${alt}](${safeUrl})`);
+        }
+        break;
+      }
       case 'divider':
         lines.push('---');
         break;
@@ -122,18 +155,68 @@ export function markdownToBlocks(markdown: string): NoteBlock[] {
     if (!trimmed) continue;
 
     if (trimmed.startsWith('```')) {
-      const language = trimmed.slice(3).trim();
+      const language = trimmed.slice(3).trim().toLowerCase();
       const codeLines: string[] = [];
       i++;
       while (i < lines.length && !lines[i].trim().startsWith('```')) {
         codeLines.push(lines[i]);
         i++;
       }
+      if (language === 'mermaid') {
+        blocks.push({
+          id: makeId(),
+          type: 'mermaid',
+          content: codeLines.join('\n'),
+        });
+      } else {
+        blocks.push({
+          id: makeId(),
+          type: 'code',
+          content: codeLines.join('\n'),
+          language: language || 'plaintext',
+        });
+      }
+      continue;
+    }
+
+    if (trimmed === '$$') {
+      const mathLines: string[] = [];
+      i++;
+      while (i < lines.length && lines[i].trim() !== '$$') {
+        mathLines.push(lines[i]);
+        i++;
+      }
+      blocks.push({ id: makeId(), type: 'math', content: mathLines.join('\n') });
+      continue;
+    }
+
+    if (trimmed.startsWith('|') && trimmed.endsWith('|') && i + 1 < lines.length && /^\|[\s\-:|]+\|$/.test(lines[i + 1].trim())) {
+      const parseRow = (r: string) =>
+        r
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+      const rows: string[][] = [parseRow(trimmed)];
+      i += 2; // skip header + separator
+      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+      i--;
+      blocks.push({ id: makeId(), type: 'table', content: '', rows });
+      continue;
+    }
+
+    const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed);
+    if (imgMatch && isSafeImageUrl(imgMatch[2])) {
       blocks.push({
         id: makeId(),
-        type: 'code',
-        content: codeLines.join('\n'),
-        language: language || 'plaintext',
+        type: 'image',
+        content: imgMatch[1],
+        caption: imgMatch[1],
+        url: imgMatch[2],
       });
       continue;
     }
@@ -186,6 +269,24 @@ export function isSafeUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validates safe image sources (http/https/relative/blob/static raster data URLs) while blocking SVG/HTML XSS.
+ */
+export function isSafeImageUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('blob:')) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
   }

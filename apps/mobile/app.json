@@ -5,6 +5,14 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "plugins": ["expo-secure-store"]
+    "plugins": ["expo-secure-store", "expo-sqlite"],
+    "ios": {
+      "bundleIdentifier": "app.noteflow.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "app.noteflow.mobile",
+      "softwareKeyboardLayoutMode": "resize"
+    }
   }
 }

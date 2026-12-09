@@ -5,14 +5,17 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
-    "build:tauri": "TAURI_EXPORT=true next build",
+    "build:tauri": "node scripts/build-tauri.mjs",
     "start": "next start -p 3000"
   },
   "dependencies": {
     "@note/editor-core": "*",
     "@note/shared-types": "*",
     "@note/sync-engine": "*",
+    "dompurify": "^3.2.4",
+    "katex": "^0.16.21",
     "lucide-react": "^0.468.0",
+    "mermaid": "^11.4.1",
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -20,6 +23,8 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
+    "@types/dompurify": "^3.2.0",
+    "@types/katex": "^0.16.7",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

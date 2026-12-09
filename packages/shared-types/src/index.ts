@@ -21,6 +21,10 @@ export const BlockTypeSchema = z.enum([
   'code',
   'math',
   'divider',
+  'toggle',
+  'table',
+  'mermaid',
+  'image',
 ]);
 export type BlockType = z.infer<typeof BlockTypeSchema>;
 
@@ -30,6 +34,11 @@ export const NoteBlockSchema = z.object({
   content: z.string(),
   checked: z.boolean().optional(),
   language: z.string().optional(),
+  details: z.string().optional(),
+  collapsed: z.boolean().optional(),
+  rows: z.array(z.array(z.string())).optional(),
+  url: z.string().optional(),
+  caption: z.string().optional(),
 });
 export type NoteBlock = z.infer<typeof NoteBlockSchema>;
 
@@ -38,6 +47,7 @@ export interface UserDTO {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  totpEnabled?: boolean;
   createdAt: string;
 }
 
@@ -129,9 +139,61 @@ export interface UsageQuotaDTO {
   resetAt: string;
 }
 
+export interface WorkspaceMemberDTO {
+  workspaceId: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  avatarUrl: string | null;
+  role: WorkspaceRole;
+}
+
+export interface NoteVersionDTO {
+  id: string;
+  noteId: string;
+  editedBy: string;
+  title: string;
+  blocks: NoteBlock[];
+  createdAt: string;
+}
+
+export interface NoteShareDTO {
+  id: string;
+  noteId: string;
+  sharedWithUserId: string | null;
+  sharedWithEmail?: string | null;
+  publicToken: string | null;
+  permission: SharePermission;
+  expiresAt: string | null;
+}
+
+export const AttachmentStatusSchema = z.enum(['PENDING', 'ACTIVE', 'ORPHANED']);
+export type AttachmentStatus = z.infer<typeof AttachmentStatusSchema>;
+
+export interface AttachmentDTO {
+  id: string;
+  noteId: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  storageKey: string;
+  status: AttachmentStatus;
+  createdAt: string;
+}
+
 export const LoginSchema = z.object({
   email: z.string().email('Email không hợp lệ'),
   password: z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự'),
+  totpCode: z
+    .string()
+    .trim()
+    .regex(/^(\d{6}|[A-Za-z2-7]{4}-?[A-Za-z2-7]{4})$/, 'Mã 2FA phải gồm 6 chữ số hoặc mã dự phòng XXXX-XXXX')
+    .optional(),
+  backupCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z2-7]{4}-?[A-Za-z2-7]{4}$/, 'Mã dự phòng 2FA phải theo định dạng XXXX-XXXX')
+    .optional(),
 });
 
 export const RegisterSchema = z.object({
@@ -192,4 +254,88 @@ export const SyncMetadataBatchSchema = z.object({
   workspaceId: z.string().min(1),
   lastSyncedAt: z.string().nullable().optional(),
   mutations: z.array(MetadataMutationSchema).max(200),
+});
+
+export const CreateWorkspaceSchema = z.object({
+  name: z.string().trim().min(2, 'Tên Workspace tối thiểu 2 ký tự').max(80),
+  type: WorkspaceTypeSchema.default('TEAM'),
+});
+
+export const InviteWorkspaceMemberSchema = z.object({
+  email: z.string().email('Email thành viên không hợp lệ'),
+  role: z.enum(['ADMIN', 'MEMBER']).default('MEMBER'),
+});
+
+export const UpdateWorkspaceMemberRoleSchema = z.object({
+  role: WorkspaceRoleSchema,
+});
+
+export const ShareNoteSchema = z.object({
+  enabled: z.boolean().optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  sharedWithEmail: z.string().email('Email người nhận không hợp lệ').optional(),
+  permission: SharePermissionSchema.optional(),
+});
+
+export const RequestAttachmentUploadSchema = z.object({
+  noteId: z.string().min(1),
+  fileName: z.string().trim().min(1).max(180),
+  mimeType: z.string().trim().min(3).max(120),
+  fileSize: z.number().int().positive().max(25 * 1024 * 1024, 'Kích thước tệp tối đa 25MB'),
+});
+
+export interface AiSourceDTO {
+  noteId: string;
+  title: string;
+  score: number;
+  snippet: string;
+  chunkIndex: number;
+}
+
+export interface NoteSuggestionsDTO {
+  suggestedTags: string[];
+  relatedNotes: { noteId: string; title: string; score: number }[];
+}
+
+export const AiAskSchema = z.object({
+  workspaceId: z.string().min(1),
+  question: z.string().trim().min(2, 'Câu hỏi quá ngắn').max(2000),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(4000),
+      })
+    )
+    .max(10)
+    .optional(),
+  topK: z.number().int().min(1).max(10).optional(),
+});
+
+export const AiTransformActionSchema = z.enum([
+  'summarize',
+  'action_items',
+  'improve',
+  'suggest_tags',
+]);
+export type AiTransformAction = z.infer<typeof AiTransformActionSchema>;
+
+export const AiTransformSchema = z.object({
+  workspaceId: z.string().min(1),
+  noteId: z.string().optional(),
+  text: z.string().max(20000).optional(),
+  action: AiTransformActionSchema,
+});
+
+export const ImportMarkdownSchema = z.object({
+  folderId: z.string().nullable().optional(),
+  files: z
+    .array(
+      z.object({
+        fileName: z.string().trim().min(1).max(180),
+        content: z.string().max(500_000),
+      })
+    )
+    .min(1)
+    .max(50),
 });

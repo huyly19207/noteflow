@@ -13,7 +13,11 @@
     "dev:api": "npm run dev --workspace=@note/api",
     "dev:web": "npm run dev --workspace=@note/web",
     "build": "npm run build --workspace=@note/shared-types && npm run build --workspace=@note/editor-core && npm run build --workspace=@note/sync-engine && npm run build --workspace=@note/api && npm run build --workspace=@note/web",
-    "test": "npm run test --workspace=@note/editor-core && npm run test --workspace=@note/sync-engine"
+    "build:tauri": "npm run build --workspace=@note/shared-types && npm run build --workspace=@note/editor-core && npm run build --workspace=@note/sync-engine && npm run build:tauri --workspace=@note/web",
+    "test": "npm run test --workspace=@note/editor-core && npm run test --workspace=@note/sync-engine && npm run test --workspace=@note/api && node --test apps/mobile/tests/mobile-sync.test.mjs",
+    "db:generate": "npm run db:generate --workspace=@note/api",
+    "db:push": "npm run db:push --workspace=@note/api",
+    "db:seed": "npm run db:seed --workspace=@note/api"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

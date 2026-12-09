@@ -1,36 +1,31 @@
-import http from 'node:http';
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import { createApiRouter } from './routes.js';
-import { attachRealtimeWebSocket } from './ws.js';
+import 'dotenv/config';
+import { createNoteFlowServer } from './app.js';
+import { createStorageRepository } from './repository/index.js';
 
 const PORT = Number(process.env.PORT || 4000);
-const ALLOWED_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:3000';
 
-const app = express();
+async function bootstrap() {
+  const repo = await createStorageRepository();
+  const { server, securityStore, closeRealtime } = createNoteFlowServer(repo);
 
-app.use(
-  helmet({
-    crossOriginResourcePolicy: { policy: 'same-origin' },
-  })
-);
+  server.listen(PORT, () => {
+    console.log(
+      `[NoteFlow API] Listening on http://localhost:${PORT} (WS: /ws/sync | Storage: ${repo.driverName} | SecurityStore: ${securityStore.backend})`
+    );
+  });
 
-app.use(
-  cors({
-    origin: [ALLOWED_ORIGIN, 'http://127.0.0.1:3000', 'tauri://localhost'],
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true,
-  })
-);
+  const shutdown = async () => {
+    await closeRealtime();
+    server.close();
+    await repo.close();
+    process.exit(0);
+  };
 
-app.use(express.json({ limit: '2mb' }));
-app.use('/api/v1', createApiRouter());
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
 
-const server = http.createServer(app);
-attachRealtimeWebSocket(server);
-
-server.listen(PORT, () => {
-  console.log(`[NoteFlow API] Listening on http://localhost:${PORT} (WS: /ws/sync)`);
+bootstrap().catch((err) => {
+  console.error('[NoteFlow API] Fatal startup error:', err);
+  process.exit(1);
 });

@@ -1,5 +1,5 @@
-// Production Prisma Schema Blueprint (PostgreSQL + pgvector)
-// Run `CREATE EXTENSION IF NOT EXISTS vector;` before applying migrations.
+// Production Prisma Schema (PostgreSQL + pgvector)
+// Run `CREATE EXTENSION IF NOT EXISTS vector;` before applying migrations with pgvector.
 
 generator client {
   provider = "prisma-client-js"
@@ -34,18 +34,38 @@ enum AttachmentStatus {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  passwordHash String?  @map("password_hash")
-  fullName     String   @map("full_name")
-  avatarUrl    String?  @map("avatar_url")
-  totpSecret   String?  @map("totp_secret")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id              String   @id @default(uuid())
+  email           String   @unique
+  passwordHash    String?  @map("password_hash")
+  fullName        String   @map("full_name")
+  avatarUrl       String?  @map("avatar_url")
+  totpSecret      String?  @map("totp_secret")
+  totpLastStep    Int?     @map("totp_last_step")
+  totpBackupCodes Json?    @map("totp_backup_codes")
+  createdAt       DateTime @default(now()) @map("created_at")
 
-  workspaces WorkspaceMember[]
-  notes      Note[]
+  workspaces    WorkspaceMember[]
+  notes         Note[]
+  comments      BlockComment[]
+  refreshTokens RefreshToken[]
 
   @@map("users")
+}
+
+model RefreshToken {
+  jti       String   @id
+  familyId  String   @map("family_id")
+  userId    String   @map("user_id")
+  used      Boolean  @default(false)
+  revoked   Boolean  @default(false)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
 }
 
 model Workspace {
@@ -81,13 +101,14 @@ model Folder {
   parentId    String?   @map("parent_id")
   name        String
   icon        String?
+  color       String?
   sortOrder   Int       @default(0) @map("sort_order")
   version     Int       @default(1)
   deletedAt   DateTime? @map("deleted_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  parent    Folder?   @relation("FolderTree", fields: [parentId], references: [id])
+  parent    Folder?   @relation("FolderTree", fields: [parentId], references: [id], onDelete: SetNull)
   children  Folder[]  @relation("FolderTree")
   notes     Note[]
 
@@ -96,21 +117,22 @@ model Folder {
 }
 
 model Note {
-  id            String    @id @default(uuid())
-  workspaceId   String    @map("workspace_id")
-  folderId      String?   @map("folder_id")
-  authorId      String    @map("author_id")
-  title         String    @default("Untitled")
-  contentBlocks Json      @default("[]") @map("content_blocks")
-  plainText     String    @default("") @map("plain_text")
-  yjsState      Bytes?    @map("yjs_state")
-  isEncrypted   Boolean   @default(false) @map("is_encrypted")
-  isPinned      Boolean   @default(false) @map("is_pinned")
-  isArchived    Boolean   @default(false) @map("is_archived")
-  version       Int       @default(1)
-  deletedAt     DateTime? @map("deleted_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  id               String    @id @default(uuid())
+  workspaceId      String    @map("workspace_id")
+  folderId         String?   @map("folder_id")
+  authorId         String    @map("author_id")
+  title            String    @default("Untitled")
+  contentBlocks    Json      @default("[]") @map("content_blocks")
+  plainText        String    @default("") @map("plain_text")
+  yjsState         Bytes?    @map("yjs_state")
+  isEncrypted      Boolean   @default(false) @map("is_encrypted")
+  encryptedPayload String?   @map("encrypted_payload")
+  isPinned         Boolean   @default(false) @map("is_pinned")
+  isArchived       Boolean   @default(false) @map("is_archived")
+  version          Int       @default(1)
+  deletedAt        DateTime? @map("deleted_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   folder        Folder?         @relation(fields: [folderId], references: [id], onDelete: SetNull)
@@ -122,6 +144,7 @@ model Note {
   attachments   Attachment[]
   versions      NoteVersion[]
   shares        NoteShare[]
+  comments      BlockComment[]
 
   @@index([workspaceId, deletedAt, updatedAt])
   @@map("notes")
@@ -189,6 +212,7 @@ model Attachment {
   mimeType   String           @map("mime_type")
   fileSize   BigInt           @map("file_size")
   storageKey String           @map("storage_key")
+  fileData   Bytes?           @map("file_data")
   status     AttachmentStatus @default(PENDING)
   createdAt  DateTime         @default(now()) @map("created_at")
 
@@ -221,7 +245,34 @@ model NoteShare {
 
   note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
 
+  @@index([noteId])
+  @@index([sharedWithUserId])
   @@map("note_shares")
+}
+
+model BlockComment {
+  id        String   @id @default(uuid())
+  noteId    String   @map("note_id")
+  blockId   String   @map("block_id")
+  authorId  String   @map("author_id")
+  content   String
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  note   Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([noteId, blockId])
+  @@map("block_comments")
+}
+
+model ProcessedMutation {
+  clientMutationId String   @id @map("client_mutation_id")
+  workspaceId      String   @map("workspace_id")
+  processedAt      DateTime @default(now()) @map("processed_at")
+
+  @@index([workspaceId, processedAt])
+  @@map("processed_mutations")
 }
 
 model UsageQuota {

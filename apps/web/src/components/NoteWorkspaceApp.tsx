@@ -1,6 +1,14 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import dynamic from 'next/dynamic';
 import type {
   AuditLogDTO,
   BacklinkItemDTO,
@@ -14,10 +22,24 @@ import type {
   WorkspaceDTO,
 } from '@note/shared-types';
 import { blocksToMarkdown, blocksToPlainText } from '@note/editor-core';
+import * as Y from 'yjs';
 import {
+  createOfflineStore,
+  createYjsDoc,
   CURRENT_LOCAL_SCHEMA_VERSION,
+  decodeAwarenessPayload,
+  decodeSyncFrame,
+  encodeSyncFrame,
   enqueueMutation,
   migrateLocalSnapshot,
+  MSG_AWARENESS,
+  MSG_SYNC_STEP_1,
+  MSG_SYNC_STEP_2,
+  MSG_YJS_UPDATE,
+  readBlocksFromYDoc,
+  writeBlocksToYDoc,
+  type OfflineStorageAdapter,
+  type PeerAwarenessState,
 } from '@note/sync-engine';
 import {
   Brain,
@@ -29,6 +51,7 @@ import {
   FileText,
   Folder,
   FolderPlus,
+  History,
   Lock,
   LogOut,
   Menu,
@@ -49,15 +72,45 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Upload,
   Users,
   WifiOff,
   X,
 } from 'lucide-react';
 import { api, getAccessToken, WS_BASE } from '@/lib/api';
 import { BlockEditor } from './BlockEditor';
-import { GraphView } from './GraphView';
 
-const OFFLINE_CACHE_KEY = 'noteflow_offline_snapshot_v2';
+const GraphView = dynamic(() => import('./GraphView').then((m) => m.GraphView), {
+  ssr: false,
+  loading: () => (
+    <div className="p-4 text-xs text-[var(--text-muted)] text-center">Đang tải Knowledge Graph...</div>
+  ),
+});
+
+const AiAssistantPanel = dynamic(
+  () => import('./AiAssistantPanel').then((m) => m.AiAssistantPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="p-4 text-xs text-[var(--text-muted)] text-center">Đang tải Trợ lý AI RAG...</div>
+    ),
+  }
+);
+
+const VersionHistoryModal = dynamic(
+  () => import('./VersionHistoryModal').then((m) => m.VersionHistoryModal),
+  { ssr: false }
+);
+
+const TeamMembersModal = dynamic(
+  () => import('./TeamMembersModal').then((m) => m.TeamMembersModal),
+  { ssr: false }
+);
+
+const Security2faModal = dynamic(
+  () => import('./Security2faModal').then((m) => m.Security2faModal),
+  { ssr: false }
+);
 
 const FOLDER_COLORS_26 = [
   '#FBBF24', '#F59E0B', '#EA580C', '#EF4444', '#E11D48', '#EC4899',
@@ -75,16 +128,20 @@ export function NoteWorkspaceApp() {
   const [email, setEmail] = useState('demo@noteflow.app');
   const [password, setPassword] = useState('Demo@123456');
   const [fullName, setFullName] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [requires2fa, setRequires2fa] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   // Theme & Layout
   const [darkMode, setDarkMode] = useState(true);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
-  const [rightTab, setRightTab] = useState<'graph' | 'security'>('graph');
+  const [rightTab, setRightTab] = useState<'graph' | 'ai' | 'security'>('graph');
+  const importMdInputRef = useRef<HTMLInputElement | null>(null);
   const [mobilePreview, setMobilePreview] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
+  const deferredCommandQuery = useDeferredValue(commandQuery);
 
   // Smooth inline folder creator & workspace switcher
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
@@ -109,18 +166,36 @@ export function NoteWorkspaceApp() {
   const [graph, setGraph] = useState<GraphResponseDTO>({ nodes: [], edges: [] });
   const [graphMode, setGraphMode] = useState<'local' | 'global'>('global');
 
-  // Offline-first & Realtime Sync
+  // Offline-first (IndexedDB) & Realtime Yjs Sync
   const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [syncState, setSyncState] = useState<'synced' | 'syncing' | 'offline'>('synced');
   const [pendingQueue, setPendingQueue] = useState<MetadataMutation[]>([]);
   const [livePeersCount, setLivePeersCount] = useState(1);
+  const [remotePeers, setRemotePeers] = useState<PeerAwarenessState[]>([]);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const offlineStoreRef = useRef<OfflineStorageAdapter | null>(null);
+  const yDocRef = useRef<Y.Doc | null>(null);
+  const yDocNoteIdRef = useRef<string | null>(null);
+  const notesRef = useRef<NoteDTO[]>(notes);
+  notesRef.current = notes;
 
-  // Security Audit
+  const getOfflineStore = useCallback(() => {
+    if (!offlineStoreRef.current) {
+      offlineStoreRef.current = createOfflineStore();
+    }
+    return offlineStoreRef.current;
+  }, []);
+
+  // Security Audit & Modals
   const [quota, setQuota] = useState<UsageQuotaDTO | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>([]);
   const [shareModalNote, setShareModalNote] = useState<NoteDTO | null>(null);
+  const [directShareEmail, setDirectShareEmail] = useState('');
+  const [directSharePerm, setDirectSharePerm] = useState<'VIEW' | 'COMMENT' | 'EDIT'>('VIEW');
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [totpModalOpen, setTotpModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -179,24 +254,38 @@ export function NoteWorkspaceApp() {
     })();
   }, []);
 
-  // Save offline cache whenever notes/folders/queue change
+  // Save offline cache into IndexedDB whenever notes/folders/queue change
   useEffect(() => {
     if (!activeWsId) return;
-    try {
-      const snapshot = migrateLocalSnapshot({
-        schemaVersion: CURRENT_LOCAL_SCHEMA_VERSION,
-        lastSyncedAt: new Date().toISOString(),
-        pendingMutations: pendingQueue,
-        notes: notes as unknown as Record<string, unknown>[],
-        folders: folders as unknown as Record<string, unknown>[],
+    const snapshot = migrateLocalSnapshot({
+      schemaVersion: CURRENT_LOCAL_SCHEMA_VERSION,
+      lastSyncedAt: new Date().toISOString(),
+      pendingMutations: pendingQueue,
+      notes: notes as unknown as Record<string, unknown>[],
+      folders: folders as unknown as Record<string, unknown>[],
+    });
+    void getOfflineStore()
+      .saveWorkspaceSnapshot(activeWsId, snapshot)
+      .catch(() => {
+        // Ignore storage quota errors
       });
-      localStorage.setItem(`${OFFLINE_CACHE_KEY}:${activeWsId}`, JSON.stringify(snapshot));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [activeWsId, notes, folders, pendingQueue]);
+  }, [activeWsId, notes, folders, pendingQueue, getOfflineStore]);
 
   const loadWorkspaceData = useCallback(async (wsId: string) => {
+    // Instant local-first hydration from IndexedDB before/during network fetch
+    try {
+      const cached = await getOfflineStore().getWorkspaceSnapshot(wsId);
+      if (cached && cached.notes.length > 0) {
+        setFolders(cached.folders as unknown as FolderDTO[]);
+        setNotes(cached.notes as unknown as NoteDTO[]);
+        if (cached.pendingMutations.length > 0) {
+          setPendingQueue(cached.pendingMutations);
+        }
+      }
+    } catch {
+      // Ignore IndexedDB read failures
+    }
+
     try {
       const data = await api.getWorkspaceData(wsId);
       setFolders(data.folders);
@@ -207,16 +296,15 @@ export function NoteWorkspaceApp() {
       );
       setSyncState('synced');
     } catch {
-      const cached = localStorage.getItem(`${OFFLINE_CACHE_KEY}:${wsId}`);
+      const cached = await getOfflineStore().getWorkspaceSnapshot(wsId).catch(() => null);
       if (cached) {
-        const snap = migrateLocalSnapshot(JSON.parse(cached));
-        setFolders(snap.folders as unknown as FolderDTO[]);
-        setNotes(snap.notes as unknown as NoteDTO[]);
-        setPendingQueue(snap.pendingMutations);
+        setFolders(cached.folders as unknown as FolderDTO[]);
+        setNotes(cached.notes as unknown as NoteDTO[]);
+        setPendingQueue(cached.pendingMutations);
         setSyncState('offline');
       }
     }
-  }, []);
+  }, [getOfflineStore]);
 
   // Load workspaces after login
   useEffect(() => {
@@ -259,40 +347,154 @@ export function NoteWorkspaceApp() {
     void refreshGraphAndBacklinks();
   }, [refreshGraphAndBacklinks]);
 
-  // WebSocket Realtime Presence & Sync per activeNoteId
+  // Yjs CRDT Local IndexedDB Hydration + Binary WebSocket Realtime Sync & Awareness
   useEffect(() => {
-    const token = getAccessToken();
-    if (!activeNoteId || !token || simulatedOffline) {
+    if (!activeNoteId) {
+      yDocRef.current?.destroy();
+      yDocRef.current = null;
+      yDocNoteIdRef.current = null;
       wsRef.current?.close();
       wsRef.current = null;
       setLivePeersCount(1);
+      setRemotePeers([]);
       return;
     }
 
-    const ws = new WebSocket(
-      `${WS_BASE}?token=${encodeURIComponent(token)}&noteId=${encodeURIComponent(activeNoteId)}`
-    );
-    wsRef.current = ws;
+    let cancelled = false;
+    const currentNote = notesRef.current.find((n) => n.id === activeNoteId);
+    const isEncrypted = Boolean(currentNote?.isEncrypted);
 
-    ws.onmessage = (event) => {
-      if (typeof event.data === 'string') {
-        try {
-          const msg = JSON.parse(event.data) as { type: string; peers?: unknown[] };
-          if (msg.type === 'presence' && Array.isArray(msg.peers)) {
-            setLivePeersCount(msg.peers.length);
-          } else if (msg.type === 'note-updated' && activeWsId) {
-            void loadWorkspaceData(activeWsId);
+    const doc = createYjsDoc();
+    yDocRef.current?.destroy();
+    yDocRef.current = doc;
+    yDocNoteIdRef.current = activeNoteId;
+
+    const store = getOfflineStore();
+
+    void (async () => {
+      if (!isEncrypted) {
+        const cachedYjs = await store.getYjsState(activeNoteId).catch(() => null);
+        if (cancelled) return;
+        if (cachedYjs && cachedYjs.byteLength > 0) {
+          Y.applyUpdate(doc, cachedYjs, 'indexeddb');
+          const hydratedBlocks = readBlocksFromYDoc(doc);
+          if (hydratedBlocks.length > 0 && simulatedOffline) {
+            setNotes((prev) =>
+              prev.map((n) =>
+                n.id === activeNoteId
+                  ? { ...n, blocks: hydratedBlocks, plainText: blocksToPlainText(hydratedBlocks) }
+                  : n
+              )
+            );
           }
-        } catch {
-          // Ignore malformed message
+        } else if (currentNote && currentNote.blocks.length > 0) {
+          writeBlocksToYDoc(doc, currentNote.blocks);
+          void store.saveYjsState(activeNoteId, Y.encodeStateAsUpdate(doc));
         }
       }
-    };
+
+      const token = getAccessToken();
+      if (cancelled || !token || simulatedOffline) {
+        wsRef.current?.close();
+        wsRef.current = null;
+        setLivePeersCount(1);
+        setRemotePeers([]);
+        return;
+      }
+
+      // Request single-use 30s WebSocket handshake ticket (never leaks JWT in URL query logs!)
+      let wsEndpoint = '';
+      try {
+        const { ticket } = await api.createWsTicket(activeNoteId);
+        if (cancelled) return;
+        wsEndpoint = `${WS_BASE}?ticket=${encodeURIComponent(ticket)}&noteId=${encodeURIComponent(activeNoteId)}`;
+      } catch {
+        return;
+      }
+
+      const ws = new WebSocket(wsEndpoint);
+      ws.binaryType = 'arraybuffer';
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (!isEncrypted) {
+          ws.send(encodeSyncFrame(MSG_SYNC_STEP_1, Y.encodeStateVector(doc)));
+        }
+      };
+
+      ws.onmessage = (event) => {
+        if (event.data instanceof ArrayBuffer) {
+          const frame = decodeSyncFrame(event.data);
+          if (!frame) return;
+
+          if (frame.type === MSG_AWARENESS) {
+            const peers = decodeAwarenessPayload(frame.payload);
+            setRemotePeers(peers);
+            setLivePeersCount(Math.max(1, peers.length));
+            return;
+          }
+
+          if (isEncrypted) return;
+
+          if (frame.type === MSG_SYNC_STEP_1) {
+            const diff = Y.encodeStateAsUpdate(doc, frame.payload);
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(encodeSyncFrame(MSG_SYNC_STEP_2, diff));
+            }
+            return;
+          }
+
+          if (frame.type === MSG_SYNC_STEP_2 || frame.type === MSG_YJS_UPDATE) {
+            try {
+              Y.applyUpdate(doc, frame.payload, 'remote');
+              const mergedBlocks = readBlocksFromYDoc(doc);
+              void store.saveYjsState(activeNoteId, Y.encodeStateAsUpdate(doc));
+              if (mergedBlocks.length > 0) {
+                setNotes((prev) =>
+                  prev.map((n) =>
+                    n.id === activeNoteId
+                      ? {
+                          ...n,
+                          blocks: mergedBlocks,
+                          plainText: blocksToPlainText(mergedBlocks),
+                        }
+                      : n
+                  )
+                );
+              }
+            } catch {
+              // Ignore malformed CRDT update
+            }
+          }
+          return;
+        }
+
+        if (typeof event.data === 'string') {
+          try {
+            const msg = JSON.parse(event.data) as {
+              type: string;
+              peers?: PeerAwarenessState[];
+            };
+            if (msg.type === 'presence' && Array.isArray(msg.peers)) {
+              setLivePeersCount(Math.max(1, msg.peers.length));
+              setRemotePeers(msg.peers);
+            } else if (msg.type === 'note-updated' && activeWsId) {
+              void loadWorkspaceData(activeWsId);
+            }
+          } catch {
+            // Ignore malformed message
+          }
+        }
+      };
+    })();
 
     return () => {
-      ws.close();
+      cancelled = true;
+      wsRef.current?.close();
+      wsRef.current = null;
+      doc.destroy();
     };
-  }, [activeNoteId, simulatedOffline, activeWsId, loadWorkspaceData]);
+  }, [activeNoteId, simulatedOffline, activeWsId, loadWorkspaceData, getOfflineStore]);
 
   // Flush Offline Delta Sync Queue when returning Online
   useEffect(() => {
@@ -355,11 +557,17 @@ export function NoteWorkspaceApp() {
     try {
       const loggedUser =
         authMode === 'login'
-          ? await api.login(email, password)
+          ? await api.login(email, password, requires2fa ? totpCode.trim() : undefined)
           : await api.register(email, password, fullName);
+      setRequires2fa(false);
+      setTotpCode('');
       setUser(loggedUser);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
+      const typed = err as Error & { requires2fa?: boolean };
+      if (typed.requires2fa) {
+        setRequires2fa(true);
+      }
+      setAuthError(typed instanceof Error ? typed.message : 'Đăng nhập thất bại');
     }
   };
 
@@ -607,6 +815,20 @@ export function NoteWorkspaceApp() {
       )
     );
 
+    // Sync local Yjs CRDT doc -> IndexedDB + immediate binary WebSocket broadcast
+    if (!targetNote.isEncrypted && yDocRef.current && yDocNoteIdRef.current === targetNote.id) {
+      const doc = yDocRef.current;
+      const beforeSv = Y.encodeStateVector(doc);
+      writeBlocksToYDoc(doc, nextBlocks);
+      const fullState = Y.encodeStateAsUpdate(doc);
+      void getOfflineStore().saveYjsState(targetNote.id, fullState);
+
+      if (!simulatedOffline && wsRef.current?.readyState === WebSocket.OPEN) {
+        const delta = Y.encodeStateAsUpdate(doc, beforeSv);
+        wsRef.current.send(encodeSyncFrame(MSG_YJS_UPDATE, delta));
+      }
+    }
+
     if (simulatedOffline) {
       setSyncState('offline');
       setPendingQueue((q) =>
@@ -718,6 +940,49 @@ export function NoteWorkspaceApp() {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportSafePdfHtml = async () => {
+    if (!activeNote || simulatedOffline) return;
+    if (activeNote.isEncrypted) {
+      showToast('Không thể xuất trực tiếp ghi chú đang khóa E2EE');
+      return;
+    }
+    try {
+      const html = await api.exportNoteDocument(activeNote.id, 'pdf-html');
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 15_000);
+      showToast('Đã tạo bản xem in PDF an toàn (đã chặn XSS & SSRF)');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể xuất bản in PDF');
+    }
+  };
+
+  const handleImportMarkdownFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!activeWsId || fileList.length === 0) return;
+    if (simulatedOffline) {
+      showToast('Cần kết nối Online để nhập file Markdown (.md)');
+      return;
+    }
+    try {
+      const files = await Promise.all(
+        fileList.slice(0, 30).map(async (f) => ({
+          fileName: f.name,
+          content: await f.text(),
+        }))
+      );
+      const res = await api.importMarkdownFiles(activeWsId, files, selectedFolderId);
+      await loadWorkspaceData(activeWsId);
+      if (res.notes[0]) setActiveNoteId(res.notes[0].id);
+      void refreshGraphAndBacklinks();
+      showToast(`Đã nhập ${res.importedCount} ghi chú Markdown (Obsidian) thành công!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Nhập Markdown thất bại');
+    }
+  };
+
   if (authLoading) {
     return (
       <div className="h-screen flex items-center justify-center text-sm text-[var(--text-muted)]">
@@ -795,6 +1060,18 @@ export function NoteWorkspaceApp() {
               placeholder="Mật khẩu (tối thiểu 8 ký tự, 1 hoa, 1 số)"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-sm outline-none focus:border-[var(--accent)]"
             />
+            {authMode === 'login' && requires2fa && (
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="Nhập mã xác thực 2FA (6 chữ số)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-500/60 bg-[var(--bg-primary)] font-mono text-sm outline-none focus:border-emerald-500"
+              />
+            )}
             {authError && <p className="text-xs text-red-500">{authError}</p>}
             <button
               type="submit"
@@ -822,8 +1099,8 @@ export function NoteWorkspaceApp() {
   const commandResults = notes.filter(
     (n) =>
       !n.deletedAt &&
-      (n.title.toLowerCase().includes(commandQuery.toLowerCase()) ||
-        n.plainText.toLowerCase().includes(commandQuery.toLowerCase()))
+      (n.title.toLowerCase().includes(deferredCommandQuery.toLowerCase()) ||
+        n.plainText.toLowerCase().includes(deferredCommandQuery.toLowerCase()))
   );
 
   // MAIN WORKSPACE SHELL (Desktop 3-Column or Mobile App Preview Frame)
@@ -1336,10 +1613,16 @@ export function NoteWorkspaceApp() {
                     type="button"
                     onClick={async () => {
                       await api.logout();
+                      await getOfflineStore().clearAll().catch(() => {});
+                      yDocRef.current?.destroy();
+                      yDocRef.current = null;
+                      setNotes([]);
+                      setFolders([]);
+                      setPendingQueue([]);
                       setUser(null);
                     }}
                     className="p-1 rounded hover:bg-[var(--bg-elevated)] text-red-500"
-                    title="Đăng xuất & thu hồi phiên"
+                    title="Đăng xuất, thu hồi phiên & xóa sạch dữ liệu cục bộ (IndexedDB)"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                   </button>
@@ -1402,15 +1685,44 @@ export function NoteWorkspaceApp() {
 
               {!mobilePreview && (
                 <>
-                  <span
-                    className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                    title="Số tab/người đang cùng mở ghi chú qua WebSocket"
+                  <button
+                    type="button"
+                    onClick={() => setMembersModalOpen(true)}
+                    className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    title="Quản lý thành viên Workspace (RBAC) · Số người đang online"
                   >
                     <Users className="w-3 h-3 text-[var(--accent)]" /> {livePeersCount}
-                  </span>
+                  </button>
+
+                  <input
+                    ref={importMdInputRef}
+                    type="file"
+                    accept=".md,text/markdown"
+                    multiple
+                    onChange={(e) => void handleImportMarkdownFiles(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => importMdInputRef.current?.click()}
+                    title="Nhập ghi chú từ Obsidian / Markdown (.md)"
+                    className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1 text-[var(--text-muted)]"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span className="hidden lg:inline">Nhập .md</span>
+                  </button>
 
                   {activeNote && !activeNote.isEncrypted && (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => setVersionModalOpen(true)}
+                        title="Xem & khôi phục lịch sử phiên bản"
+                        className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1 text-[var(--text-muted)]"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        <span className="hidden lg:inline">Lịch sử</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => setShareModalNote(activeNote)}
@@ -1425,6 +1737,14 @@ export function NoteWorkspaceApp() {
                         className="p-1.5 rounded-md hover:bg-[var(--bg-elevated)]"
                       >
                         <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExportSafePdfHtml()}
+                        title="Xuất HTML / In PDF an toàn (Chặn XSS & SSRF)"
+                        className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                      >
+                        PDF
                       </button>
                     </>
                   )}
@@ -1465,6 +1785,40 @@ export function NoteWorkspaceApp() {
                 note={activeNote}
                 allWorkspaceNotes={notes}
                 backlinks={backlinks}
+                remotePeers={remotePeers}
+                currentUserId={user?.id ?? null}
+                onActiveBlockChange={(blockId) => {
+                  if (wsRef.current?.readyState === WebSocket.OPEN) {
+                    wsRef.current.send(
+                      JSON.stringify({ type: 'awareness', activeBlockId: blockId })
+                    );
+                  }
+                }}
+                onUploadImage={async (file) => {
+                  if (simulatedOffline) {
+                    return URL.createObjectURL(file);
+                  }
+                  try {
+                    const presign = await api.requestAttachmentUpload({
+                      noteId: activeNote.id,
+                      fileName: file.name,
+                      mimeType: file.type || 'image/png',
+                      fileSize: file.size,
+                    });
+                    const putRes = await fetch(presign.uploadUrl, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': file.type || 'image/png' },
+                      body: file,
+                    });
+                    if (!putRes.ok) throw new Error('Tải ảnh lên thất bại');
+                    const confirmed = await api.confirmAttachmentUpload(presign.attachmentId);
+                    showToast(`Đã tải ảnh "${file.name}" lên thành công (lưu bền vững qua F5)`);
+                    return confirmed.downloadUrl;
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'Không thể tải ảnh lên');
+                    return null;
+                  }
+                }}
                 onChangeTitle={(title) =>
                   persistActiveNoteContent(activeNote, title, activeNote.blocks)
                 }
@@ -1559,6 +1913,17 @@ export function NoteWorkspaceApp() {
               </button>
               <button
                 type="button"
+                onClick={() => setRightTab('ai')}
+                className={`flex-1 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1 ${
+                  rightTab === 'ai'
+                    ? 'bg-[var(--bg-primary)] text-indigo-500 shadow-sm'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" /> AI RAG
+              </button>
+              <button
+                type="button"
                 onClick={() => setRightTab('security')}
                 className={`flex-1 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1 ${
                   rightTab === 'security'
@@ -1580,11 +1945,45 @@ export function NoteWorkspaceApp() {
               />
             )}
 
+            {rightTab === 'ai' && activeWsId && (
+              <AiAssistantPanel
+                workspaceId={activeWsId}
+                activeNote={activeNote}
+                quota={quota}
+                offline={simulatedOffline}
+                onQuotaChange={(q) => setQuota(q)}
+                onSelectNote={(id) => {
+                  setActiveNoteId(id);
+                  setShowTrash(false);
+                }}
+                onApplySuggestedTags={(newTags) => {
+                  if (!activeNote) return;
+                  const merged = Array.from(new Set([...activeNote.tags, ...newTags]));
+                  setNotes((prev) =>
+                    prev.map((n) => (n.id === activeNote.id ? { ...n, tags: merged } : n))
+                  );
+                  if (!simulatedOffline) {
+                    void api.updateNoteMetadata(activeNote.id, { tags: merged });
+                  }
+                }}
+                onShowToast={showToast}
+              />
+            )}
+
             {rightTab === 'security' && (
               <div className="flex-1 overflow-y-auto p-3 space-y-4 text-xs">
-                <div className="p-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 space-y-1.5">
-                  <div className="font-semibold text-emerald-500 flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5" /> Hệ thống đang bảo vệ bạn
+                <div className="p-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 space-y-2">
+                  <div className="font-semibold text-emerald-500 flex items-center justify-between gap-1.5">
+                    <span className="flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5" /> Hệ thống đang bảo vệ bạn
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTotpModalOpen(true)}
+                      className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-medium hover:opacity-90"
+                    >
+                      {user.totpEnabled ? '2FA: Đang bật' : 'Bật 2FA'}
+                    </button>
                   </div>
                   <ul className="text-[11px] text-[var(--text-muted)] space-y-1 list-disc pl-4">
                     <li>Tự khóa phiên nếu phát hiện token bị đánh cắp.</li>
@@ -1762,8 +2161,96 @@ export function NoteWorkspaceApp() {
                 Tạo liên kết công khai an toàn
               </button>
             )}
+
+            {/* Direct User Share (VIEW / COMMENT / EDIT) */}
+            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+              <div className="text-xs font-semibold">Chia sẻ trực tiếp cho tài khoản khác</div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!directShareEmail.trim()) return;
+                  try {
+                    await api.shareNoteWithUser(
+                      shareModalNote.id,
+                      directShareEmail.trim(),
+                      directSharePerm
+                    );
+                    setDirectShareEmail('');
+                    showToast(`Đã chia sẻ quyền ${directSharePerm} cho ${directShareEmail.trim()}`);
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'Chia sẻ thất bại');
+                  }
+                }}
+                className="flex gap-1.5"
+              >
+                <input
+                  type="email"
+                  required
+                  value={directShareEmail}
+                  onChange={(e) => setDirectShareEmail(e.target.value)}
+                  placeholder="Email người nhận..."
+                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-xs outline-none"
+                />
+                <select
+                  value={directSharePerm}
+                  onChange={(e) => setDirectSharePerm(e.target.value as 'VIEW' | 'COMMENT' | 'EDIT')}
+                  className="px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-xs"
+                >
+                  <option value="VIEW">VIEW</option>
+                  <option value="COMMENT">COMMENT</option>
+                  <option value="EDIT">EDIT</option>
+                </select>
+                <button
+                  type="submit"
+                  className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium"
+                >
+                  Gửi
+                </button>
+              </form>
+            </div>
           </div>
         </div>
+      )}
+
+      {/* VERSION HISTORY MODAL */}
+      {versionModalOpen && activeNote && (
+        <VersionHistoryModal
+          note={activeNote}
+          onClose={() => setVersionModalOpen(false)}
+          onRestored={(restored) => {
+            setNotes((prev) => prev.map((n) => (n.id === restored.id ? restored : n)));
+            showToast('Đã khôi phục phiên bản ghi chú thành công');
+            void refreshGraphAndBacklinks();
+          }}
+        />
+      )}
+
+      {/* TEAM MEMBERS RBAC MODAL */}
+      {membersModalOpen && activeWsId && user && (
+        (() => {
+          const activeWs = workspaces.find((w) => w.id === activeWsId);
+          if (!activeWs) return null;
+          return (
+            <TeamMembersModal
+              workspace={activeWs}
+              currentUserId={user.id}
+              onClose={() => setMembersModalOpen(false)}
+              onShowToast={showToast}
+            />
+          );
+        })()
+      )}
+
+      {/* 2FA TOTP SETTINGS MODAL */}
+      {totpModalOpen && user && (
+        <Security2faModal
+          user={user}
+          onClose={() => setTotpModalOpen(false)}
+          onUpdated={(enabled) => {
+            setUser((prev) => (prev ? { ...prev, totpEnabled: enabled } : prev));
+            showToast(enabled ? 'Đã bật bảo mật 2 lớp (2FA TOTP)' : 'Đã tắt bảo mật 2 lớp');
+          }}
+        />
       )}
 
       {/* TOAST */}
