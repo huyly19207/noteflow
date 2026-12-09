@@ -5,7 +5,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { createCompressionMiddleware } from './middleware/compression.js';
 import { createApiRouter } from './routes.js';
-import { createDistributedRateLimiter, REFRESH_COOKIE_NAME } from './security.js';
+import { createDistributedRateLimiter, parseCookies, REFRESH_COOKIE_NAME } from './security.js';
 import { DistributedSecurityStore } from './services/redis-store.js';
 import { attachRealtimeWebSocket, type RealtimeWsOptions } from './ws.js';
 import type { StorageRepository } from './repository/types.js';
@@ -17,6 +17,19 @@ function extractOriginFromReferer(referer: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function isOriginAllowed(origin: string, allowedPatterns: string[]): boolean {
+  for (const pattern of allowedPatterns) {
+    if (pattern === origin) return true;
+    if (pattern.includes('*')) {
+      const escaped = pattern
+        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\\\*/g, '[a-zA-Z0-9-]+');
+      if (new RegExp(`^${escaped}$`).test(origin)) return true;
+    }
+  }
+  return false;
 }
 
 export function createNoteFlowServer(
@@ -40,11 +53,13 @@ export function createNoteFlowServer(
     .split(',')
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean);
-  const allowedOrigins = new Set([
-    ...configuredOrigins,
-    ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000', 'http://127.0.0.1:3000']),
-    'tauri://localhost',
-  ]);
+  const allowedOriginList = Array.from(
+    new Set([
+      ...configuredOrigins,
+      ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000', 'http://127.0.0.1:3000']),
+      'tauri://localhost',
+    ])
+  );
   const securityStore =
     options?.securityStore ??
     new DistributedSecurityStore({ disableRedis: options?.disableRedis });
@@ -91,7 +106,13 @@ export function createNoteFlowServer(
 
   app.use(
     cors({
-      origin: Array.from(allowedOrigins),
+      origin(origin, callback) {
+        if (!origin || isOriginAllowed(origin, allowedOriginList)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
       exposedHeaders: ['X-Request-Id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After'],
@@ -100,27 +121,32 @@ export function createNoteFlowServer(
   );
 
   // Tightened CSRF Guard for cookie-authenticated state-changing requests (no Bearer token):
+  // - Applies only when a non-empty refresh cookie is sent on cookie-authenticated endpoints
+  //   (skips credential-based /auth/login & /auth/register which never authenticate via cookie)
   // - Rejects `Origin: null` (sandboxed iframe / data: / file: CSRF vector)
   // - Requires either a valid whitelisted `Origin` or a valid whitelisted `Referer` origin
   app.use((req: Request, res: Response, next: NextFunction) => {
     const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-    const hasRefreshCookie = Boolean(req.headers.cookie?.includes(`${REFRESH_COOKIE_NAME}=`));
+    const isCredentialAuthRoute =
+      req.path === '/api/v1/auth/login' || req.path === '/api/v1/auth/register';
+    const cookies = parseCookies(req);
+    const hasRefreshCookie = Boolean(cookies[REFRESH_COOKIE_NAME]?.trim());
     const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
 
-    if (isMutating && hasRefreshCookie && !hasBearer) {
+    if (isMutating && !isCredentialAuthRoute && hasRefreshCookie && !hasBearer) {
       const origin = req.headers.origin;
       if (origin === 'null') {
         res.status(403).json({ error: 'CSRF Origin không hợp lệ (null origin)' });
         return;
       }
       if (origin) {
-        if (!allowedOrigins.has(origin)) {
+        if (!isOriginAllowed(origin, allowedOriginList)) {
           res.status(403).json({ error: 'CSRF Origin không hợp lệ' });
           return;
         }
       } else {
         const refererOrigin = extractOriginFromReferer(req.headers.referer);
-        if (!refererOrigin || !allowedOrigins.has(refererOrigin)) {
+        if (!refererOrigin || !isOriginAllowed(refererOrigin, allowedOriginList)) {
           res.status(403).json({ error: 'Thiếu hoặc sai Origin/Referer cho yêu cầu xác thực bằng Cookie' });
           return;
         }

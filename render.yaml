@@ -31,9 +31,9 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: WEB_ORIGIN
-        value: https://noteflow.vercel.app
+        value: https://noteflow-gold.vercel.app,https://noteflow-*-huyly19207s-projects.vercel.app
       - key: PUBLIC_API_URL
-        value: ""
+        value: https://noteflow-gold.vercel.app
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
