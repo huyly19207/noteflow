@@ -119,6 +119,9 @@ const FOLDER_COLORS_26 = [
   '#94A3B8', '#F4F4F5',
 ];
 
+// Feature flag: set NEXT_PUBLIC_ENABLE_AI_RAG=true in Vercel env to re-enable AI RAG tab anytime
+const ENABLE_AI_RAG = process.env.NEXT_PUBLIC_ENABLE_AI_RAG === 'true';
+
 export function NoteWorkspaceApp() {
   // Auth
   const [user, setUser] = useState<UserDTO | null>(null);
@@ -1845,17 +1848,19 @@ export function NoteWorkspaceApp() {
               >
                 <Network className="w-3.5 h-3.5" /> Graph
               </button>
-              <button
-                type="button"
-                onClick={() => setRightTab('ai')}
-                className={`flex-1 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1 ${
-                  rightTab === 'ai'
-                    ? 'bg-[var(--bg-primary)] text-indigo-500 shadow-sm'
-                    : 'text-[var(--text-muted)]'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" /> AI RAG
-              </button>
+              {ENABLE_AI_RAG && (
+                <button
+                  type="button"
+                  onClick={() => setRightTab('ai')}
+                  className={`flex-1 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1 ${
+                    rightTab === 'ai'
+                      ? 'bg-[var(--bg-primary)] text-indigo-500 shadow-sm'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> AI RAG
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setRightTab('security')}
@@ -1879,7 +1884,7 @@ export function NoteWorkspaceApp() {
               />
             )}
 
-            {rightTab === 'ai' && activeWsId && (
+            {ENABLE_AI_RAG && rightTab === 'ai' && activeWsId && (
               <AiAssistantPanel
                 workspaceId={activeWsId}
                 activeNote={activeNote}
