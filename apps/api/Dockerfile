@@ -8,7 +8,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/api ./apps/api
 
-RUN npm ci --workspace=@note/shared-types --workspace=@note/editor-core --workspace=@note/sync-engine --workspace=@note/api --include-workspace-root
+RUN npm ci --include=dev --workspace=@note/shared-types --workspace=@note/editor-core --workspace=@note/sync-engine --workspace=@note/api --include-workspace-root
 RUN npm run build --workspace=@note/shared-types \
  && npm run build --workspace=@note/editor-core \
  && npm run build --workspace=@note/sync-engine \

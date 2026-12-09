@@ -8,7 +8,7 @@ services:
     region: singapore
     healthCheckPath: /api/v1/health
     buildCommand: >-
-      npm ci &&
+      npm ci --include=dev &&
       npm run build --workspace=@note/shared-types &&
       npm run build --workspace=@note/editor-core &&
       npm run build --workspace=@note/sync-engine &&
@@ -16,6 +16,8 @@ services:
       npm run build --workspace=@note/api
     startCommand: npm run start:prod --workspace=@note/api
     envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
       - key: NODE_ENV
         value: production
       - key: STORAGE_DRIVER
@@ -29,9 +31,9 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: WEB_ORIGIN
-        sync: false
+        value: https://noteflow.vercel.app
       - key: PUBLIC_API_URL
-        sync: false
+        value: ""
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -41,9 +43,9 @@ services:
       - key: APP_ENCRYPTION_KEY
         generateValue: true
       - key: REDIS_URL
-        sync: false
+        value: ""
       - key: GEMINI_API_KEY
-        sync: false
+        value: ""
       - key: GEMINI_MODEL
         value: gemini-4-hydrogen
       - key: GEMINI_EMBEDDING_MODEL
