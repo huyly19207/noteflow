@@ -68,7 +68,6 @@ import {
   Search,
   Share2,
   Shield,
-  Smartphone,
   Sparkles,
   Sun,
   Trash2,
@@ -138,7 +137,6 @@ export function NoteWorkspaceApp() {
   const [rightOpen, setRightOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'graph' | 'ai' | 'security'>('graph');
   const importMdInputRef = useRef<HTMLInputElement | null>(null);
-  const [mobilePreview, setMobilePreview] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
   const deferredCommandQuery = useDeferredValue(commandQuery);
@@ -1103,22 +1101,12 @@ export function NoteWorkspaceApp() {
         n.plainText.toLowerCase().includes(deferredCommandQuery.toLowerCase()))
   );
 
-  // MAIN WORKSPACE SHELL (Desktop 3-Column or Mobile App Preview Frame)
+  // MAIN WORKSPACE SHELL (3-Column Desktop/Web)
   return (
-    <div
-      className={`h-screen flex flex-col overflow-hidden bg-[var(--bg-primary)] ${
-        mobilePreview ? 'items-center justify-center bg-zinc-950/90 p-3' : ''
-      }`}
-    >
-      <div
-        className={`flex flex-1 w-full overflow-hidden bg-[var(--bg-primary)] ${
-          mobilePreview
-            ? 'max-w-[410px] max-h-[820px] rounded-[32px] border-4 border-zinc-700 shadow-2xl flex-col'
-            : 'flex-row'
-        }`}
-      >
+    <div className="h-screen flex flex-col overflow-hidden bg-[var(--bg-primary)]">
+      <div className="flex flex-1 w-full overflow-hidden bg-[var(--bg-primary)] flex-row">
         {/* LEFT SIDEBAR (Desktop/Web) */}
-        {!mobilePreview && leftOpen && (
+        {leftOpen && (
           <aside className="w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col h-full select-none">
             {/* Custom Sleek Workspace Switcher */}
             <div ref={wsDropdownRef} className="relative p-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-1.5">
@@ -1637,7 +1625,7 @@ export function NoteWorkspaceApp() {
           {/* Topbar */}
           <header className="h-12 shrink-0 border-b border-[var(--border-subtle)] px-3 sm:px-4 flex items-center justify-between gap-2 bg-[var(--bg-primary)]">
             <div className="flex items-center gap-2 min-w-0">
-              {!mobilePreview && !leftOpen && (
+              {!leftOpen && (
                 <button
                   type="button"
                   onClick={() => setLeftOpen(true)}
@@ -1683,98 +1671,78 @@ export function NoteWorkspaceApp() {
                 )}
               </button>
 
-              {!mobilePreview && (
+              <button
+                type="button"
+                onClick={() => setMembersModalOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                title="Quản lý thành viên Workspace (RBAC) · Số người đang online"
+              >
+                <Users className="w-3 h-3 text-[var(--accent)]" /> {livePeersCount}
+              </button>
+
+              <input
+                ref={importMdInputRef}
+                type="file"
+                accept=".md,text/markdown"
+                multiple
+                onChange={(e) => void handleImportMarkdownFiles(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => importMdInputRef.current?.click()}
+                title="Nhập ghi chú từ Obsidian / Markdown (.md)"
+                className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1 text-[var(--text-muted)]"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Nhập .md</span>
+              </button>
+
+              {activeNote && !activeNote.isEncrypted && (
                 <>
                   <button
                     type="button"
-                    onClick={() => setMembersModalOpen(true)}
-                    className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    title="Quản lý thành viên Workspace (RBAC) · Số người đang online"
-                  >
-                    <Users className="w-3 h-3 text-[var(--accent)]" /> {livePeersCount}
-                  </button>
-
-                  <input
-                    ref={importMdInputRef}
-                    type="file"
-                    accept=".md,text/markdown"
-                    multiple
-                    onChange={(e) => void handleImportMarkdownFiles(e)}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => importMdInputRef.current?.click()}
-                    title="Nhập ghi chú từ Obsidian / Markdown (.md)"
+                    onClick={() => setVersionModalOpen(true)}
+                    title="Xem & khôi phục lịch sử phiên bản"
                     className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1 text-[var(--text-muted)]"
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Nhập .md</span>
+                    <History className="w-3.5 h-3.5" />
+                    <span className="hidden lg:inline">Lịch sử</span>
                   </button>
-
-                  {activeNote && !activeNote.isEncrypted && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setVersionModalOpen(true)}
-                        title="Xem & khôi phục lịch sử phiên bản"
-                        className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1 text-[var(--text-muted)]"
-                      >
-                        <History className="w-3.5 h-3.5" />
-                        <span className="hidden lg:inline">Lịch sử</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShareModalNote(activeNote)}
-                        className="px-2.5 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1"
-                      >
-                        <Share2 className="w-3.5 h-3.5" /> Share
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleExportMarkdown}
-                        title="Xuất ra Markdown (.md)"
-                        className="p-1.5 rounded-md hover:bg-[var(--bg-elevated)]"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleExportSafePdfHtml()}
-                        title="Xuất HTML / In PDF an toàn (Chặn XSS & SSRF)"
-                        className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                      >
-                        PDF
-                      </button>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShareModalNote(activeNote)}
+                    className="px-2.5 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-1"
+                  >
+                    <Share2 className="w-3.5 h-3.5" /> Share
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportMarkdown}
+                    title="Xuất ra Markdown (.md)"
+                    className="p-1.5 rounded-md hover:bg-[var(--bg-elevated)]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportSafePdfHtml()}
+                    title="Xuất HTML / In PDF an toàn (Chặn XSS & SSRF)"
+                    className="px-2 py-1 rounded-md text-xs hover:bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                  >
+                    PDF
+                  </button>
                 </>
               )}
 
               <button
                 type="button"
-                onClick={() => setMobilePreview((m) => !m)}
-                title="Chuyển chế độ xem App Mobile"
-                className={`px-2 py-1 rounded-md text-xs flex items-center gap-1 ${
-                  mobilePreview
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'hover:bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-                }`}
+                onClick={() => setRightOpen((r) => !r)}
+                title="Đóng/mở bảng Graph & Bảo mật"
+                className="p-1.5 rounded-md hover:bg-[var(--bg-elevated)]"
               >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{mobilePreview ? 'Web View' : 'App Mobile'}</span>
+                <PanelRightOpen className="w-4 h-4" />
               </button>
-
-              {!mobilePreview && (
-                <button
-                  type="button"
-                  onClick={() => setRightOpen((r) => !r)}
-                  title="Đóng/mở bảng Graph & Bảo mật"
-                  className="p-1.5 rounded-md hover:bg-[var(--bg-elevated)]"
-                >
-                  <PanelRightOpen className="w-4 h-4" />
-                </button>
-              )}
             </div>
           </header>
 
@@ -1860,44 +1828,10 @@ export function NoteWorkspaceApp() {
               </div>
             )}
           </main>
-
-          {/* Mobile App Bottom Bar (shown in Mobile Preview mode) */}
-          {mobilePreview && (
-            <nav className="h-14 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 flex items-center justify-around">
-              <button
-                type="button"
-                onClick={() => setCommandOpen(true)}
-                className="flex flex-col items-center gap-0.5 text-[10px] text-[var(--text-muted)]"
-              >
-                <Search className="w-4 h-4" />
-                Tìm kiếm
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCreateNote(false)}
-                className="-mt-5 w-11 h-11 rounded-full bg-[var(--accent)] text-white shadow-lg flex items-center justify-center"
-                title="Quick Capture"
-              >
-                <Plus className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobilePreview(false);
-                  setRightOpen(true);
-                  setRightTab('graph');
-                }}
-                className="flex flex-col items-center gap-0.5 text-[10px] text-[var(--text-muted)]"
-              >
-                <Network className="w-4 h-4" />
-                Graph
-              </button>
-            </nav>
-          )}
         </div>
 
         {/* RIGHT DRAWER (Graph View & Security Audit) */}
-        {!mobilePreview && rightOpen && (
+        {rightOpen && (
           <aside className="w-80 shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col h-full">
             <div className="h-12 shrink-0 border-b border-[var(--border-subtle)] px-2 flex items-center gap-1">
               <button
