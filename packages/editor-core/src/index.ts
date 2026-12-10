@@ -68,14 +68,14 @@ export function blocksToPlainText(blocks: NoteBlock[]): string {
       if (block.type === 'diagram') {
         try {
           const parsed = JSON.parse(block.content) as {
-            nodes?: { label?: string }[];
+            nodes?: { label?: string; details?: string }[];
             edges?: { label?: string }[];
           };
           const labels = [
-            ...(parsed.nodes ?? []).map((n) => n.label || ''),
+            ...(parsed.nodes ?? []).flatMap((n) => [n.label || '', n.details || '']),
             ...(parsed.edges ?? []).map((e) => e.label || ''),
           ]
-            .map((s) => s.trim())
+            .map((s) => s.replace(/---/g, ' ').replace(/\s+/g, ' ').trim())
             .filter(Boolean);
           return labels.length > 0 ? `Biểu đồ: ${labels.join(' · ')}` : 'Biểu đồ (Diagram)';
         } catch {

@@ -30,15 +30,9 @@ export const BlockTypeSchema = z.enum([
 ]);
 export type BlockType = z.infer<typeof BlockTypeSchema>;
 
-export type DiagramNodeShape =
-  | 'rect'
-  | 'rounded'
-  | 'diamond'
-  | 'ellipse'
-  | 'database'
-  | 'parallelogram'
-  | 'cloud'
-  | 'text';
+export type DiagramNodeShape = string;
+
+export type DiagramMarkerType = 'arrow' | 'triangle' | 'diamond' | 'crow' | 'none';
 
 export interface DiagramNode {
   id: string;
@@ -48,6 +42,8 @@ export interface DiagramNode {
   width: number;
   height: number;
   label: string;
+  /** Optional multi-line body (e.g. UML Class fields/methods or ERD Table columns) */
+  details?: string;
   fill: string;
   stroke: string;
   fontSize?: number;
@@ -61,6 +57,7 @@ export interface DiagramEdge {
   style?: 'solid' | 'dashed';
   curved?: boolean;
   color?: string;
+  markerEnd?: DiagramMarkerType;
 }
 
 export interface DiagramSceneData {
