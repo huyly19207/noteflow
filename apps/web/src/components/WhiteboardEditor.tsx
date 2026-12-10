@@ -531,6 +531,7 @@ export function WhiteboardEditor({
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [newTag, setNewTag] = useState('');
   const [mobileSheet, setMobileSheet] = useState<'none' | 'color' | 'shapes' | 'settings'>('none');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -906,11 +907,22 @@ export function WhiteboardEditor({
 
   const handleClearBoard = () => {
     if (strokes.length === 0) return;
-    if (!window.confirm('Xóa toàn bộ nét vẽ trên bảng trắng này? (Bạn vẫn có thể bấm Hoàn tác / Ctrl+Z)')) {
-      return;
-    }
+    setConfirmClearOpen(true);
+  };
+
+  const confirmClearBoard = () => {
+    setConfirmClearOpen(false);
     commitStrokes([]);
   };
+
+  useEffect(() => {
+    if (!confirmClearOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmClearOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [confirmClearOpen]);
 
   const toolButtons: { id: ActiveUiTool; label: string; icon: React.ReactNode }[] = [
     { id: 'pen', label: 'Bút mực', icon: <Pen className="w-4 h-4" /> },
@@ -1602,6 +1614,50 @@ export function WhiteboardEditor({
           </button>
         )}
       </div>
+
+      {/* Minimal Custom Clear-Board Confirmation Modal */}
+      {confirmClearOpen && (
+        <div
+          onClick={() => setConfirmClearOpen(false)}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-folder-in w-full max-w-[320px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-red-500/12 text-red-500 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Xóa toàn bộ bảng?
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                  Mọi nét vẽ sẽ được làm sạch. Bạn vẫn có thể bấm Hoàn tác (Ctrl+Z).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={confirmClearBoard}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-red-500 text-white hover:bg-red-600 transition shadow-sm"
+              >
+                Xóa bảng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
