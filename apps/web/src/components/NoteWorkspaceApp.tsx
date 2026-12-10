@@ -56,6 +56,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  MoreHorizontal,
   Network,
   Palette,
   PanelLeftClose,
@@ -166,6 +167,8 @@ export function NoteWorkspaceApp() {
   const wsDropdownRef = useRef<HTMLDivElement | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const createMenuRef = useRef<HTMLDivElement | null>(null);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const mobileMoreRef = useRef<HTMLDivElement | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderColor, setNewFolderColor] = useState('#FBBF24');
@@ -256,6 +259,9 @@ export function NoteWorkspaceApp() {
       }
       if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
         setCreateMenuOpen(false);
+      }
+      if (mobileMoreRef.current && !mobileMoreRef.current.contains(e.target as Node)) {
+        setMobileMoreOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -1766,7 +1772,140 @@ export function NoteWorkspaceApp() {
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto max-w-[75vw] sm:max-w-none">
+            {/* Hidden shared Markdown import input (used by both Desktop & Mobile menu) */}
+            <input
+              ref={importMdInputRef}
+              type="file"
+              accept=".md,text/markdown"
+              multiple
+              onChange={(e) => void handleImportMarkdownFiles(e)}
+              className="hidden"
+            />
+
+            {/* Compact Phone Actions (< 768px): clean sync dot + single ⋯ menu */}
+            <div ref={mobileMoreRef} className="relative flex md:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSimulatedOffline((o) => !o)}
+                title={
+                  simulatedOffline || syncState === 'offline'
+                    ? `Offline (${pendingQueue.length})`
+                    : syncState === 'syncing'
+                      ? 'Đang đồng bộ'
+                      : 'Đã lưu'
+                }
+                className={`p-1.5 rounded-full border transition ${
+                  simulatedOffline || syncState === 'offline'
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
+                    : syncState === 'syncing'
+                      ? 'border-indigo-500/40 bg-indigo-500/10 text-[var(--accent)]'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                }`}
+              >
+                {simulatedOffline || syncState === 'offline' ? (
+                  <WifiOff className="w-3.5 h-3.5" />
+                ) : syncState === 'syncing' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Cloud className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen((v) => !v)}
+                title="Tùy chọn khác"
+                className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+
+              {mobileMoreOpen && (
+                <div className="animate-folder-in absolute right-0 top-10 z-50 w-52 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-2xl p-1.5 space-y-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      setRightOpen(true);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2 text-left"
+                  >
+                    <Network className="w-3.5 h-3.5 text-[var(--accent)]" /> Graph & Bảo mật
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      setMembersModalOpen(true);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center justify-between text-left"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Users className="w-3.5 h-3.5 text-[var(--accent)]" /> Thành viên
+                    </span>
+                    <span className="text-[11px] text-[var(--text-muted)]">{livePeersCount}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      importMdInputRef.current?.click();
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2 text-left"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Nhập file .md
+                  </button>
+                  {activeNote && !activeNote.isEncrypted && (
+                    <>
+                      <div className="my-1 border-t border-[var(--border-subtle)]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreOpen(false);
+                          setVersionModalOpen(true);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2 text-left"
+                      >
+                        <History className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Lịch sử phiên bản
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreOpen(false);
+                          setShareModalNote(activeNote);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2 text-left"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Chia sẻ (Share)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreOpen(false);
+                          handleExportMarkdown();
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2 text-left"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Xuất Markdown
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreOpen(false);
+                          void handleExportSafePdfHtml();
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2 text-left"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Xuất PDF
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Full Laptop & iPad Actions (>= 768px) */}
+            <div className="hidden md:flex items-center gap-1.5 shrink-0">
               {/* Simulate Offline Mode Toggle */}
               <button
                 type="button"
@@ -1807,14 +1946,6 @@ export function NoteWorkspaceApp() {
                 <Users className="w-3 h-3 text-[var(--accent)]" /> {livePeersCount}
               </button>
 
-              <input
-                ref={importMdInputRef}
-                type="file"
-                accept=".md,text/markdown"
-                multiple
-                onChange={(e) => void handleImportMarkdownFiles(e)}
-                className="hidden"
-              />
               <button
                 type="button"
                 onClick={() => importMdInputRef.current?.click()}

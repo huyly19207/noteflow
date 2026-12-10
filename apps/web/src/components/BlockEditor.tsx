@@ -489,7 +489,7 @@ export function BlockEditor({
   const lastBlockId = blocks[blocks.length - 1]?.id;
 
   return (
-    <div className="max-w-[780px] mx-auto px-5 sm:px-8 py-8 pb-24">
+    <div className="max-w-[780px] mx-auto px-4 sm:px-8 py-4 md:py-8 pb-24">
       <input
         ref={imageInputRef}
         type="file"
@@ -530,11 +530,11 @@ export function BlockEditor({
         value={note.title}
         onChange={(e) => onChangeTitle(e.target.value)}
         placeholder="Nhập tiêu đề..."
-        className="w-full text-3xl font-bold bg-transparent outline-none tracking-tight mb-3"
+        className="w-full text-2xl md:text-3xl font-bold bg-transparent outline-none tracking-tight mb-2 md:mb-3"
       />
 
       {/* Properties / Tags Row */}
-      <div className="flex flex-wrap items-center gap-1.5 mb-6 pb-4 border-b border-[var(--border-subtle)]">
+      <div className="flex flex-wrap items-center gap-1.5 mb-3 md:mb-6 pb-3 md:pb-4 border-b border-[var(--border-subtle)]">
         {note.tags.map((tag) => (
           <span
             key={tag}
@@ -572,117 +572,119 @@ export function BlockEditor({
         </form>
       </div>
 
-      {/* Visual One-Tap Toolbar */}
-      <div className="mb-5 p-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-wrap items-center gap-1.5 relative">
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'heading1')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm tiêu đề lớn"
-        >
-          <Heading1 className="w-3.5 h-3.5" /> H1
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'heading2')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm tiêu đề nhỏ"
-        >
-          <Heading2 className="w-3.5 h-3.5" /> H2
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'todo')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm danh sách việc cần làm"
-        >
-          <CheckSquare className="w-3.5 h-3.5 text-[var(--accent)]" /> Todo
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'toggle')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm danh sách thu gọn (Toggle)"
-        >
-          <ChevronRight className="w-3.5 h-3.5" /> Toggle
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'table')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm bảng dữ liệu"
-        >
-          <TableIcon className="w-3.5 h-3.5" /> Bảng
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'code')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm Code Block"
-        >
-          <Code2 className="w-3.5 h-3.5" /> Code
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'math')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm công thức KaTeX"
-        >
-          <Sigma className="w-3.5 h-3.5" /> KaTeX
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'mermaid')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm sơ đồ Mermaid"
-        >
-          <GitBranch className="w-3.5 h-3.5 text-emerald-500" /> Mermaid
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'image')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm hình ảnh"
-        >
-          <ImageIcon className="w-3.5 h-3.5" /> Ảnh
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'callout')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm hộp ghi chú nổi bật"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Callout
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'quote')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm trích dẫn"
-        >
-          <Quote className="w-3.5 h-3.5" /> Quote
-        </button>
-        <button
-          type="button"
-          onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'divider')}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
-          title="Thêm đường kẻ ngang"
-        >
-          <Minus className="w-3.5 h-3.5" /> Kẻ ngang
-        </button>
+      {/* Visual One-Tap Toolbar (single clean horizontal row on Phone; wrapped on iPad/Laptop) */}
+      <div className="mb-4 md:mb-5 p-1.5 md:p-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center gap-1.5 relative">
+        <div className="flex items-center gap-1 overflow-x-auto md:flex-wrap flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'heading1')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm tiêu đề lớn"
+          >
+            <Heading1 className="w-3.5 h-3.5" /> H1
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'heading2')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm tiêu đề nhỏ"
+          >
+            <Heading2 className="w-3.5 h-3.5" /> H2
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'todo')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm danh sách việc cần làm"
+          >
+            <CheckSquare className="w-3.5 h-3.5 text-[var(--accent)]" /> Todo
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'toggle')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm danh sách thu gọn (Toggle)"
+          >
+            <ChevronRight className="w-3.5 h-3.5" /> Toggle
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'table')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm bảng dữ liệu"
+          >
+            <TableIcon className="w-3.5 h-3.5" /> Bảng
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'code')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm Code Block"
+          >
+            <Code2 className="w-3.5 h-3.5" /> Code
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'math')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm công thức KaTeX"
+          >
+            <Sigma className="w-3.5 h-3.5" /> KaTeX
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'mermaid')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm sơ đồ Mermaid"
+          >
+            <GitBranch className="w-3.5 h-3.5 text-emerald-500" /> Mermaid
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'image')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm hình ảnh"
+          >
+            <ImageIcon className="w-3.5 h-3.5" /> Ảnh
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'callout')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm hộp ghi chú nổi bật"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Callout
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'quote')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm trích dẫn"
+          >
+            <Quote className="w-3.5 h-3.5" /> Quote
+          </button>
+          <button
+            type="button"
+            onClick={() => lastBlockId && insertBlockAfter(lastBlockId, 'divider')}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-elevated)] transition"
+            title="Thêm đường kẻ ngang"
+          >
+            <Minus className="w-3.5 h-3.5" /> Kẻ ngang
+          </button>
+        </div>
 
         {!note.isEncrypted && (
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => setLinkPickerOpen((v) => !v)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-[var(--accent-soft)] text-[var(--accent)] font-medium hover:opacity-90 transition"
               title="Chọn một ghi chú khác để gắn liên kết"
             >
-              <Link2 className="w-3.5 h-3.5" /> Liên kết
+              <Link2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Liên kết</span>
             </button>
             {linkPickerOpen && (
-              <div className="absolute left-0 top-9 z-30 w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-xl p-1.5 max-h-56 overflow-y-auto">
+              <div className="absolute right-0 md:left-0 top-9 z-30 w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-xl p-1.5 max-h-56 overflow-y-auto">
                 <div className="px-2 py-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
                   Chọn ghi chú để liên kết
                 </div>

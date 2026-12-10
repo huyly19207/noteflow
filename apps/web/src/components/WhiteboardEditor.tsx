@@ -24,6 +24,7 @@ import {
   Pencil,
   Redo2,
   RotateCcw,
+  SlidersHorizontal,
   Square,
   Trash2,
   Undo2,
@@ -529,6 +530,7 @@ export function WhiteboardEditor({
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [newTag, setNewTag] = useState('');
+  const [mobileSheet, setMobileSheet] = useState<'none' | 'color' | 'shapes' | 'settings'>('none');
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -926,11 +928,11 @@ export function WhiteboardEditor({
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-[var(--bg-primary)] select-none">
-      {/* Note Header: Title + Tags */}
+      {/* Note Header: Compact Title on Phone; Full Title + Tags on iPad/Laptop */}
       {!readOnly && (
-        <div className="shrink-0 px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-            <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold shrink-0">
+        <div className="shrink-0 px-3 md:px-4 py-1.5 md:py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-[160px]">
+            <span className="hidden md:inline-block px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold shrink-0">
               Bảng viết vẽ
             </span>
             <input
@@ -938,11 +940,11 @@ export function WhiteboardEditor({
               value={note.title}
               onChange={(e) => onChangeTitle?.(e.target.value)}
               placeholder="Tiêu đề bảng trắng..."
-              className="flex-1 min-w-0 bg-transparent text-base font-bold outline-none text-[var(--text-primary)]"
+              className="flex-1 min-w-0 bg-transparent text-sm md:text-base font-bold outline-none text-[var(--text-primary)]"
             />
           </div>
 
-          <div className="flex items-center flex-wrap gap-1.5">
+          <div className="hidden md:flex items-center flex-wrap gap-1.5">
             {note.tags.map((tag) => (
               <span
                 key={tag}
@@ -985,9 +987,224 @@ export function WhiteboardEditor({
         </div>
       )}
 
-      {/* Scrble Ink Toolbar */}
+      {/* Compact Phone Top Strip (< 768px): keeps ~85% screen open for drawing */}
       {!readOnly && (
-        <div className="shrink-0 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-wrap items-center gap-2">
+        <div className="relative flex md:hidden shrink-0 px-2.5 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={undoStack.length === 0}
+              title="Hoàn tác"
+              className="p-1.5 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-subtle)] disabled:opacity-35"
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={redoStack.length === 0}
+              title="Làm lại"
+              className="p-1.5 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-subtle)] disabled:opacity-35"
+            >
+              <Redo2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileSheet((s) => (s === 'color' ? 'none' : 'color'))}
+              title="Màu & Độ dày nét"
+              className="px-2 py-1 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-subtle)] flex items-center gap-1.5 text-xs"
+            >
+              <span
+                className="w-4 h-4 rounded-full border border-[var(--border-subtle)]"
+                style={{ backgroundColor: resolveColor(color, darkMode) }}
+              />
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">{size}px</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileSheet((s) => (s === 'settings' ? 'none' : 'settings'))}
+              title="Cài đặt bảng (Giấy, Bút, Zoom, PNG, Xóa)"
+              className={`p-1.5 rounded-lg border transition ${
+                mobileSheet === 'settings'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-muted)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Phone Color & Size Popover */}
+          {mobileSheet === 'color' && (
+            <div className="absolute left-2.5 right-2.5 top-11 z-40 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-2xl p-3 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {COLOR_PALETTE.map((c) => {
+                  const swatch = darkMode ? c.darkHex : c.lightHex;
+                  const active = color === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setColor(c.id);
+                        if (tool === 'eraser' || tool === 'pixel-eraser' || tool === 'pan') {
+                          setTool('pen');
+                        }
+                        setMobileSheet('none');
+                      }}
+                      className={`w-7 h-7 rounded-full border ${
+                        active ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg-primary)]' : 'border-[var(--border-subtle)]'
+                      }`}
+                      style={{ backgroundColor: swatch }}
+                    />
+                  );
+                })}
+                <label
+                  className="w-7 h-7 rounded-full cursor-pointer border border-[var(--border-subtle)]"
+                  style={{
+                    background:
+                      'conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #a855f7, #ef4444)',
+                  }}
+                >
+                  <input
+                    type="color"
+                    value={color === 'adaptive' ? (darkMode ? '#ffffff' : '#18181b') : color}
+                    onChange={(e) => {
+                      setColor(e.target.value);
+                      if (tool === 'eraser' || tool === 'pixel-eraser' || tool === 'pan') {
+                        setTool('pen');
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                {SIZE_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setSize(p.value)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
+                      Math.abs(size - p.value) < 0.6
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                <input
+                  type="range"
+                  min={1}
+                  max={28}
+                  step={0.5}
+                  value={size}
+                  onChange={(e) => setSize(Number(e.target.value))}
+                  className="flex-1 accent-indigo-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Phone Settings Popover (Paper, Stylus Mode, Zoom, Export PNG, Clear) */}
+          {mobileSheet === 'settings' && (
+            <div className="absolute right-2.5 top-11 z-40 w-64 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-2xl p-3 space-y-3 text-xs">
+              <div>
+                <div className="text-[11px] font-semibold text-[var(--text-muted)] mb-1.5">Kiểu nền giấy</div>
+                <div className="grid grid-cols-2 gap-1">
+                  {PAPER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handlePaperChange(opt.id)}
+                      className={`px-2 py-1.5 rounded-lg text-xs ${
+                        paper === opt.id
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStylusOnly((v) => !v)}
+                className={`w-full px-2.5 py-2 rounded-lg border text-left font-medium ${
+                  stylusOnly
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-500'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
+                }`}
+              >
+                {stylusOnly ? 'Chế độ: Chỉ bút cảm ứng' : 'Chế độ: Tay & Bút cảm ứng'}
+              </button>
+
+              <div className="flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.4, Math.round((z - 0.15) * 100) / 100))}
+                  className="p-1.5 rounded-lg bg-[var(--bg-elevated)]"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setPan({ x: 0, y: 0 });
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[var(--bg-elevated)] font-mono"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(2.5, Math.round((z + 0.15) * 100) / 100))}
+                  className="p-1.5 rounded-lg bg-[var(--bg-elevated)]"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleExportPng();
+                    setMobileSheet('none');
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium flex items-center justify-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> Xuất PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheet('none');
+                    handleClearBoard();
+                  }}
+                  disabled={strokes.length === 0}
+                  className="px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-500 font-medium flex items-center justify-center gap-1 disabled:opacity-35"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Xóa bảng
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Full Scrble Ink Toolbar (iPad & Laptop >= 768px) */}
+      {!readOnly && (
+        <div className="hidden md:flex shrink-0 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex-wrap items-center gap-2">
           {/* Drawing Tools */}
           <div className="flex items-center gap-1 bg-[var(--bg-primary)] p-1 rounded-xl border border-[var(--border-subtle)] overflow-x-auto max-w-full">
             {toolButtons.map((t) => {
@@ -1247,13 +1464,128 @@ export function WhiteboardEditor({
           />
         </div>
 
-        {/* Helpful bottom status pill */}
+        {/* Floating Bottom Compact Tool Pill on Phone (< 768px) */}
         {!readOnly && (
-          <div className="pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/55 text-white text-[11px] backdrop-blur-sm flex items-center gap-2">
+          <div className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2">
+            {mobileSheet === 'shapes' && (
+              <div className="flex items-center gap-1 px-2 py-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/95 backdrop-blur-md shadow-2xl">
+                {(
+                  [
+                    { id: 'line', icon: <Minus className="w-4 h-4" />, label: 'Đường' },
+                    { id: 'arrow', icon: <ArrowUpRight className="w-4 h-4" />, label: 'Mũi tên' },
+                    { id: 'rect', icon: <Square className="w-4 h-4" />, label: 'Vuông' },
+                    { id: 'ellipse', icon: <Circle className="w-4 h-4" />, label: 'Tròn' },
+                  ] as const
+                ).map((sh) => (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => {
+                      setTool(sh.id);
+                      setMobileSheet('none');
+                    }}
+                    title={sh.label}
+                    className={`p-2 rounded-xl ${
+                      tool === sh.id ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {sh.icon}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShapeFilled((v) => !v)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-medium ${
+                    shapeFilled ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {shapeFilled ? 'Đặc' : 'Viền'}
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 px-2 py-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/95 backdrop-blur-md shadow-2xl">
+              {(
+                [
+                  { id: 'pen', icon: <Pen className="w-4 h-4" />, label: 'Bút mực' },
+                  { id: 'pencil', icon: <Pencil className="w-4 h-4" />, label: 'Bút chì' },
+                  { id: 'highlighter', icon: <Highlighter className="w-4 h-4" />, label: 'Dạ quang' },
+                  { id: 'fill', icon: <PaintBucket className="w-4 h-4" />, label: 'Tô màu' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTool(item.id);
+                    setMobileSheet('none');
+                  }}
+                  title={item.label}
+                  className={`p-2 rounded-xl transition ${
+                    tool === item.id
+                      ? 'bg-[var(--accent)] text-white shadow'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {item.icon}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setMobileSheet((s) => (s === 'shapes' ? 'none' : 'shapes'))}
+                title="Hình khối"
+                className={`p-2 rounded-xl transition ${
+                  tool === 'line' || tool === 'arrow' || tool === 'rect' || tool === 'ellipse'
+                    ? 'bg-[var(--accent)] text-white shadow'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <Square className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTool((prev) => (prev === 'eraser' ? 'pixel-eraser' : 'eraser'));
+                  setMobileSheet('none');
+                }}
+                title="Tẩy (chạm lần 2 đổi Tẩy nét / Tẩy chi tiết)"
+                className={`p-2 rounded-xl transition ${
+                  tool === 'eraser' || tool === 'pixel-eraser'
+                    ? 'bg-[var(--accent)] text-white shadow'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <Eraser className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTool('pan');
+                  setMobileSheet('none');
+                }}
+                title="Di chuyển bảng"
+                className={`p-2 rounded-xl transition ${
+                  tool === 'pan'
+                    ? 'bg-[var(--accent)] text-white shadow'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <Hand className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Helpful bottom status pill (iPad & Laptop only — keeps Phone canvas spotless) */}
+        {!readOnly && (
+          <div className="hidden md:flex pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/55 text-white text-[11px] backdrop-blur-sm items-center gap-2">
             <span>{darkMode ? 'Bảng tối' : 'Bảng trắng'}</span>
             <span>·</span>
             <span>{strokes.length} nét</span>
-            <span className="hidden sm:inline">· Hỗ trợ tay không, bút cảm ứng (áp lực) & 2 ngón phóng to/di chuyển</span>
+            <span className="hidden lg:inline">· Hỗ trợ tay không, bút cảm ứng (áp lực) & 2 ngón phóng to/di chuyển</span>
           </div>
         )}
 
@@ -1264,7 +1596,7 @@ export function WhiteboardEditor({
               setZoom(1);
               setPan({ x: 0, y: 0 });
             }}
-            className="absolute bottom-3 right-3 px-2.5 py-1.5 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] text-xs flex items-center gap-1 shadow-md hover:bg-[var(--bg-elevated)]"
+            className="absolute bottom-20 md:bottom-3 right-3 px-2.5 py-1.5 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] text-xs flex items-center gap-1 shadow-md hover:bg-[var(--bg-elevated)]"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Về giữa bảng
           </button>
