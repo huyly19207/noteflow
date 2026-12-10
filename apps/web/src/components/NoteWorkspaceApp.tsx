@@ -60,6 +60,7 @@ import {
   Palette,
   PanelLeftClose,
   PanelRightOpen,
+  PenTool,
   Pin,
   Plus,
   RefreshCw,
@@ -111,6 +112,22 @@ const Security2faModal = dynamic(
   { ssr: false }
 );
 
+const WhiteboardEditor = dynamic(
+  () => import('./WhiteboardEditor').then((m) => m.WhiteboardEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
+        Đang khởi tạo Bảng trắng viết vẽ...
+      </div>
+    ),
+  }
+);
+
+function isWhiteboardNote(note: Pick<NoteDTO, 'blocks'> | null | undefined): boolean {
+  return Boolean(note && Array.isArray(note.blocks) && note.blocks.some((b) => b.type === 'whiteboard'));
+}
+
 const FOLDER_COLORS_26 = [
   '#FBBF24', '#F59E0B', '#EA580C', '#EF4444', '#E11D48', '#EC4899',
   '#D946EF', '#A855F7', '#8B5CF6', '#6366F1', '#4F46E5', '#3B82F6',
@@ -144,9 +161,11 @@ export function NoteWorkspaceApp() {
   const [commandQuery, setCommandQuery] = useState('');
   const deferredCommandQuery = useDeferredValue(commandQuery);
 
-  // Smooth inline folder creator & workspace switcher
+  // Smooth inline folder creator, + Ghi chú menu & workspace switcher
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const wsDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderColor, setNewFolderColor] = useState('#FBBF24');
@@ -215,10 +234,28 @@ export function NoteWorkspaceApp() {
     }
   }, [creatingFolder]);
 
+  // Responsive initial panel state:
+  // - Laptop (>= 1024px): full 3-column desktop layout
+  // - iPad/Tablet (768px - 1023px): desktop layout with Left Sidebar open & Right Drawer toggleable
+  // - Phone (< 768px): full-screen editor/whiteboard with slide-over Left & Right drawers
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth < 768) {
+      setLeftOpen(false);
+      setRightOpen(false);
+    } else if (window.innerWidth < 1024) {
+      setLeftOpen(true);
+      setRightOpen(false);
+    }
+  }, []);
+
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (wsDropdownRef.current && !wsDropdownRef.current.contains(e.target as Node)) {
         setWsDropdownOpen(false);
+      }
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setCreateMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -582,14 +619,36 @@ export function NoteWorkspaceApp() {
     }
   };
 
-  const handleCreateNote = async (isEncrypted = false, initialTitle?: string) => {
+  const handleCreateNote = async (
+    isEncrypted = false,
+    initialTitle?: string,
+    noteKind: 'text' | 'whiteboard' = 'text'
+  ) => {
     if (!activeWsId) return;
-    const title = initialTitle || (isEncrypted ? 'Ghi chú mật E2EE' : 'Ghi chú mới');
+    setCreateMenuOpen(false);
+    const isBoard = !isEncrypted && noteKind === 'whiteboard';
+    const title =
+      initialTitle ||
+      (isEncrypted ? 'Ghi chú mật E2EE' : isBoard ? 'Bảng trắng mới' : 'Ghi chú mới');
     const localId = crypto.randomUUID();
     const now = new Date().toISOString();
     const initialBlocks: NoteBlock[] = isEncrypted
       ? []
-      : [{ id: `blk_${Date.now()}`, type: 'paragraph', content: '' }];
+      : isBoard
+        ? [
+            {
+              id: `wb_${Date.now()}`,
+              type: 'whiteboard',
+              content: JSON.stringify({ version: 1, paper: 'dots', strokes: [] }),
+            },
+          ]
+        : [{ id: `blk_${Date.now()}`, type: 'paragraph', content: '' }];
+
+    const closeLeftOnPhone = () => {
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        setLeftOpen(false);
+      }
+    };
 
     if (simulatedOffline) {
       const offlineNote: NoteDTO = {
@@ -599,7 +658,7 @@ export function NoteWorkspaceApp() {
         authorId: user?.id || 'offline',
         title,
         blocks: initialBlocks,
-        plainText: '',
+        plainText: isBoard ? 'Bảng trắng viết vẽ (Whiteboard)' : '',
         tags: [],
         isEncrypted,
         encryptedPayload: null,
@@ -614,6 +673,7 @@ export function NoteWorkspaceApp() {
       setNotes((prev) => [offlineNote, ...prev]);
       setActiveNoteId(localId);
       setShowTrash(false);
+      closeLeftOnPhone();
       setPendingQueue((q) =>
         enqueueMutation(q, {
           clientMutationId: crypto.randomUUID(),
@@ -640,6 +700,7 @@ export function NoteWorkspaceApp() {
     setNotes((prev) => [res.note, ...prev]);
     setActiveNoteId(res.note.id);
     setShowTrash(false);
+    closeLeftOnPhone();
     void refreshGraphAndBacklinks();
   };
 
@@ -1104,13 +1165,24 @@ export function NoteWorkspaceApp() {
         n.plainText.toLowerCase().includes(deferredCommandQuery.toLowerCase()))
   );
 
-  // MAIN WORKSPACE SHELL (3-Column Desktop/Web)
+  // MAIN WORKSPACE SHELL (Laptop & iPad 3-Column Layout + Phone Slide-Over Drawers)
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-[var(--bg-primary)]">
-      <div className="flex flex-1 w-full overflow-hidden bg-[var(--bg-primary)] flex-row">
-        {/* LEFT SIDEBAR (Desktop/Web) */}
+      <div className="relative flex flex-1 w-full overflow-hidden bg-[var(--bg-primary)] flex-row">
+        {/* Phone backdrop when side drawers are open */}
+        {(leftOpen || rightOpen) && (
+          <div
+            onClick={() => {
+              setLeftOpen(false);
+              setRightOpen(false);
+            }}
+            className="md:hidden fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px]"
+          />
+        )}
+
+        {/* LEFT SIDEBAR (Desktop & iPad inline; Phone slide-over drawer) */}
         {leftOpen && (
-          <aside className="w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col h-full select-none">
+          <aside className="fixed md:static inset-y-0 left-0 z-40 w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col h-full select-none shadow-2xl md:shadow-none">
             {/* Custom Sleek Workspace Switcher */}
             <div ref={wsDropdownRef} className="relative p-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-1.5">
               <button
@@ -1212,13 +1284,18 @@ export function NoteWorkspaceApp() {
                 <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)]">⌘K</kbd>
               </button>
 
-              <div className="grid grid-cols-2 gap-1.5">
+              <div ref={createMenuRef} className="relative grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => void handleCreateNote(false)}
+                  onClick={() => setCreateMenuOpen((o) => !o)}
                   className="px-2 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium flex items-center justify-center gap-1 hover:opacity-90"
                 >
                   <Plus className="w-3.5 h-3.5" /> Ghi chú
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform duration-150 ${
+                      createMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
                 <button
                   type="button"
@@ -1228,6 +1305,46 @@ export function NoteWorkspaceApp() {
                 >
                   <Lock className="w-3.5 h-3.5" /> E2EE
                 </button>
+
+                {createMenuOpen && (
+                  <div className="animate-folder-in absolute left-0 right-0 top-10 z-50 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-2xl p-1.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateNote(false, undefined, 'text')}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2.5 text-left transition"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                        <FileText className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-[var(--text-primary)]">
+                          Ghi chú văn bản
+                        </span>
+                        <span className="block text-[10px] text-[var(--text-muted)] truncate">
+                          Block Editor, Code, Toán, WikiLinks
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateNote(false, undefined, 'whiteboard')}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2.5 text-left transition"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                        <PenTool className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-[var(--text-primary)]">
+                          Bảng trắng / Viết vẽ
+                        </span>
+                        <span className="block text-[10px] text-[var(--text-muted)] truncate">
+                          Viết tay, bút cảm ứng, tô màu, tẩy
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1473,7 +1590,12 @@ export function NoteWorkspaceApp() {
                   {visibleNotes.map((n) => (
                     <div
                       key={n.id}
-                      onClick={() => setActiveNoteId(n.id)}
+                      onClick={() => {
+                        setActiveNoteId(n.id);
+                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                          setLeftOpen(false);
+                        }
+                      }}
                       className={`group flex items-center justify-between px-2 py-1.5 rounded-md text-xs cursor-pointer ${
                         activeNoteId === n.id
                           ? 'bg-[var(--bg-elevated)] font-medium text-[var(--text-primary)]'
@@ -1483,6 +1605,8 @@ export function NoteWorkspaceApp() {
                       <span className="flex items-center gap-1.5 truncate">
                         {n.isEncrypted ? (
                           <Lock className="w-3 h-3 text-amber-500 shrink-0" />
+                        ) : isWhiteboardNote(n) ? (
+                          <PenTool className="w-3 h-3 text-emerald-500 shrink-0" />
                         ) : n.isPinned ? (
                           <Pin className="w-3 h-3 text-[var(--accent)] shrink-0" />
                         ) : (
@@ -1642,7 +1766,7 @@ export function NoteWorkspaceApp() {
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto max-w-[75vw] sm:max-w-none">
               {/* Simulate Offline Mode Toggle */}
               <button
                 type="button"
@@ -1677,7 +1801,7 @@ export function NoteWorkspaceApp() {
               <button
                 type="button"
                 onClick={() => setMembersModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
                 title="Quản lý thành viên Workspace (RBAC) · Số người đang online"
               >
                 <Users className="w-3 h-3 text-[var(--accent)]" /> {livePeersCount}
@@ -1749,10 +1873,40 @@ export function NoteWorkspaceApp() {
             </div>
           </header>
 
-          {/* Editor Scrollable Body */}
-          <main className="flex-1 overflow-y-auto">
+          {/* Editor or Whiteboard Body */}
+          <main className={`flex-1 ${activeNote && isWhiteboardNote(activeNote) ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {activeNote ? (
-              <BlockEditor
+              isWhiteboardNote(activeNote) ? (
+                <WhiteboardEditor
+                  note={activeNote}
+                  darkMode={darkMode}
+                  onChangeTitle={(title) =>
+                    persistActiveNoteContent(activeNote, title, activeNote.blocks)
+                  }
+                  onSaveBlocks={(blocks) =>
+                    persistActiveNoteContent(activeNote, activeNote.title, blocks, null)
+                  }
+                  onAddTag={async (tag) => {
+                    const updatedTags = Array.from(new Set([...activeNote.tags, tag]));
+                    setNotes((prev) =>
+                      prev.map((n) => (n.id === activeNote.id ? { ...n, tags: updatedTags } : n))
+                    );
+                    if (!simulatedOffline) {
+                      await api.updateNoteMetadata(activeNote.id, { tags: updatedTags });
+                    }
+                  }}
+                  onRemoveTag={async (tag) => {
+                    const updatedTags = activeNote.tags.filter((t) => t !== tag);
+                    setNotes((prev) =>
+                      prev.map((n) => (n.id === activeNote.id ? { ...n, tags: updatedTags } : n))
+                    );
+                    if (!simulatedOffline) {
+                      await api.updateNoteMetadata(activeNote.id, { tags: updatedTags });
+                    }
+                  }}
+                />
+              ) : (
+                <BlockEditor
                 note={activeNote}
                 allWorkspaceNotes={notes}
                 backlinks={backlinks}
@@ -1817,25 +1971,35 @@ export function NoteWorkspaceApp() {
                   }
                 }}
               />
+              )
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center p-8 text-[var(--text-muted)]">
                 <FileText className="w-10 h-10 mb-3 opacity-40" />
                 <p className="text-sm mb-3">Chưa có ghi chú nào được chọn</p>
-                <button
-                  type="button"
-                  onClick={() => void handleCreateNote(false)}
-                  className="px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-medium"
-                >
-                  + Tạo ghi chú đầu tiên
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateNote(false, undefined, 'text')}
+                    className="px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-medium"
+                  >
+                    + Ghi chú văn bản
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateNote(false, undefined, 'whiteboard')}
+                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-medium flex items-center gap-1.5"
+                  >
+                    <PenTool className="w-3.5 h-3.5" /> + Bảng trắng viết vẽ
+                  </button>
+                </div>
               </div>
             )}
           </main>
         </div>
 
-        {/* RIGHT DRAWER (Graph View & Security Audit) */}
+        {/* RIGHT DRAWER (Desktop & iPad inline; Phone slide-over drawer) */}
         {rightOpen && (
-          <aside className="w-80 shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col h-full">
+          <aside className="fixed md:static inset-y-0 right-0 z-40 w-80 max-w-[90vw] shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col h-full shadow-2xl md:shadow-none">
             <div className="h-12 shrink-0 border-b border-[var(--border-subtle)] px-2 flex items-center gap-1">
               <button
                 type="button"
@@ -1871,6 +2035,14 @@ export function NoteWorkspaceApp() {
                 }`}
               >
                 <Shield className="w-3.5 h-3.5" /> Bảo mật
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightOpen(false)}
+                title="Đóng bảng"
+                className="md:hidden p-1.5 rounded-md hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] shrink-0"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 

@@ -142,6 +142,8 @@ export function renderSafeNoteHtml(
         }
         case 'divider':
           return `<hr />`;
+        case 'whiteboard':
+          return `<blockquote>[Bảng trắng viết vẽ — hãy dùng nút Xuất PNG trực tiếp trên bảng trắng]</blockquote>`;
         default:
           return `<p>${content}</p>`;
       }

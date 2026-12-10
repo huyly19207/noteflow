@@ -95,3 +95,18 @@ test('table, mermaid, toggle, and image blocks serialize cleanly and block unsaf
   assert.ok(outMd.includes('```mermaid'));
   assert.ok(outMd.includes('<details>'));
 });
+
+test('whiteboard block exports clean human-readable plainText and Markdown without raw stroke JSON', () => {
+  const wbBlock = {
+    id: 'wb_1',
+    type: 'whiteboard',
+    content: JSON.stringify({ version: 1, paper: 'dots', strokes: [{ id: 's1', tool: 'pen', color: 'adaptive', size: 5, points: [{ x: 10, y: 20 }] }] }),
+  };
+  const plain = blocksToPlainText([wbBlock]);
+  assert.equal(plain, 'Bảng trắng viết vẽ (Whiteboard)');
+  assert.equal(plain.includes('"strokes"'), false);
+
+  const md = blocksToMarkdown('Phác thảo ý tưởng', [wbBlock]);
+  assert.ok(md.includes('Bảng trắng viết vẽ'));
+  assert.equal(md.includes('"strokes"'), false);
+});

@@ -25,8 +25,44 @@ export const BlockTypeSchema = z.enum([
   'table',
   'mermaid',
   'image',
+  'whiteboard',
 ]);
 export type BlockType = z.infer<typeof BlockTypeSchema>;
+
+export type WhiteboardPaperPattern = 'blank' | 'dots' | 'grid' | 'ruled';
+export type WhiteboardToolType =
+  | 'pen'
+  | 'pencil'
+  | 'highlighter'
+  | 'line'
+  | 'rect'
+  | 'ellipse'
+  | 'arrow'
+  | 'fill'
+  | 'eraser';
+
+export interface WhiteboardPoint {
+  x: number;
+  y: number;
+  p?: number; // stylus pressure 0..1
+}
+
+export interface WhiteboardStroke {
+  id: string;
+  tool: Exclude<WhiteboardToolType, 'eraser'>;
+  /** 'adaptive' swaps black <-> white automatically with light/dark theme; otherwise hex color */
+  color: string;
+  size: number;
+  opacity?: number;
+  filled?: boolean;
+  points: WhiteboardPoint[];
+}
+
+export interface WhiteboardSceneData {
+  version: 1;
+  paper: WhiteboardPaperPattern;
+  strokes: WhiteboardStroke[];
+}
 
 export const NoteBlockSchema = z.object({
   id: z.string().min(1),

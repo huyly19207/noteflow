@@ -1,11 +1,17 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
-import type { NoteBlock } from '@note/shared-types';
+import type { NoteBlock, NoteDTO } from '@note/shared-types';
 import { isSafeImageUrl } from '@note/editor-core';
 import { api } from '@/lib/api';
 import { KatexPreview, MermaidPreview } from '@/components/RichBlockRenderers';
+
+const WhiteboardEditor = dynamic(
+  () => import('@/components/WhiteboardEditor').then((m) => m.WhiteboardEditor),
+  { ssr: false }
+);
 
 export function PublicNoteClient({ initialToken }: { initialToken?: string }) {
   const params = useParams<{ token?: string }>();
@@ -156,6 +162,31 @@ export function PublicNoteClient({ initialToken }: { initialToken?: string }) {
             );
           }
           if (b.type === 'divider') return <hr key={b.id} className="border-[var(--border-subtle)]" />;
+          if (b.type === 'whiteboard') {
+            const syntheticNote: NoteDTO = {
+              id: token,
+              workspaceId: '',
+              folderId: null,
+              authorId: '',
+              title: note.title,
+              blocks: [b],
+              plainText: '',
+              tags: note.tags,
+              isEncrypted: false,
+              isPinned: false,
+              isArchived: false,
+              publicToken: token,
+              version: 1,
+              deletedAt: null,
+              createdAt: note.updatedAt,
+              updatedAt: note.updatedAt,
+            };
+            return (
+              <div key={b.id} className="h-[520px] rounded-2xl overflow-hidden border border-[var(--border-subtle)]">
+                <WhiteboardEditor note={syntheticNote} darkMode={false} readOnly />
+              </div>
+            );
+          }
           return <p key={b.id}>{b.content}</p>;
         })}
       </div>

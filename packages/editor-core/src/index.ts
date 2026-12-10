@@ -62,6 +62,9 @@ export function blocksToPlainText(blocks: NoteBlock[]): string {
       if (block.type === 'image') {
         return (block.caption || block.content || '').trim();
       }
+      if (block.type === 'whiteboard') {
+        return 'Bảng trắng viết vẽ (Whiteboard)';
+      }
       return block.content.trim();
     })
     .filter(Boolean)
@@ -127,6 +130,9 @@ export function blocksToMarkdown(title: string, blocks: NoteBlock[]): string {
       }
       case 'divider':
         lines.push('---');
+        break;
+      case 'whiteboard':
+        lines.push('> [Bảng trắng viết vẽ — mở trên NoteFlow để xem & chỉnh sửa]');
         break;
       default:
         lines.push(block.content);
