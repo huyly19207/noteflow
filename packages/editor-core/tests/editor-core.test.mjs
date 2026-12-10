@@ -110,3 +110,28 @@ test('whiteboard block exports clean human-readable plainText and Markdown witho
   assert.ok(md.includes('Bảng trắng viết vẽ'));
   assert.equal(md.includes('"strokes"'), false);
 });
+
+test('diagram block extracts searchable node/edge labels in plainText and clean summary in Markdown', () => {
+  const diaBlock = {
+    id: 'dia_1',
+    type: 'diagram',
+    content: JSON.stringify({
+      version: 1,
+      showGrid: true,
+      snapToGrid: true,
+      nodes: [
+        { id: 'n1', shape: 'rounded', x: 0, y: 0, width: 120, height: 50, label: 'Đăng nhập', fill: 'indigo', stroke: '#6366F1' },
+        { id: 'n2', shape: 'database', x: 200, y: 0, width: 120, height: 80, label: 'PostgreSQL', fill: 'emerald', stroke: '#10B981' },
+      ],
+      edges: [{ id: 'e1', sourceId: 'n1', targetId: 'n2', label: 'Xác thực' }],
+    }),
+  };
+  const plain = blocksToPlainText([diaBlock]);
+  assert.ok(plain.includes('Đăng nhập'));
+  assert.ok(plain.includes('PostgreSQL'));
+  assert.ok(plain.includes('Xác thực'));
+  assert.equal(plain.includes('"sourceId"'), false);
+
+  const md = blocksToMarkdown('Sơ đồ hệ thống', [diaBlock]);
+  assert.ok(md.includes('2 khối, 1 kết nối'));
+});

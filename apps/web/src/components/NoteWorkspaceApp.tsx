@@ -76,6 +76,7 @@ import {
   Upload,
   Users,
   WifiOff,
+  Workflow,
   X,
 } from 'lucide-react';
 import { api, getAccessToken, WS_BASE } from '@/lib/api';
@@ -125,8 +126,24 @@ const WhiteboardEditor = dynamic(
   }
 );
 
+const DiagramEditor = dynamic(
+  () => import('./DiagramEditor').then((m) => m.DiagramEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
+        Đang khởi tạo Trình tạo biểu đồ (draw.io)...
+      </div>
+    ),
+  }
+);
+
 function isWhiteboardNote(note: Pick<NoteDTO, 'blocks'> | null | undefined): boolean {
   return Boolean(note && Array.isArray(note.blocks) && note.blocks.some((b) => b.type === 'whiteboard'));
+}
+
+function isDiagramNote(note: Pick<NoteDTO, 'blocks'> | null | undefined): boolean {
+  return Boolean(note && Array.isArray(note.blocks) && note.blocks.some((b) => b.type === 'diagram'));
 }
 
 const FOLDER_COLORS_26 = [
@@ -628,14 +645,21 @@ export function NoteWorkspaceApp() {
   const handleCreateNote = async (
     isEncrypted = false,
     initialTitle?: string,
-    noteKind: 'text' | 'whiteboard' = 'text'
+    noteKind: 'text' | 'whiteboard' | 'diagram' = 'text'
   ) => {
     if (!activeWsId) return;
     setCreateMenuOpen(false);
     const isBoard = !isEncrypted && noteKind === 'whiteboard';
+    const isDiagram = !isEncrypted && noteKind === 'diagram';
     const title =
       initialTitle ||
-      (isEncrypted ? 'Ghi chú mật E2EE' : isBoard ? 'Bảng trắng mới' : 'Ghi chú mới');
+      (isEncrypted
+        ? 'Ghi chú mật E2EE'
+        : isBoard
+          ? 'Bảng trắng mới'
+          : isDiagram
+            ? 'Biểu đồ mới'
+            : 'Ghi chú mới');
     const localId = crypto.randomUUID();
     const now = new Date().toISOString();
     const initialBlocks: NoteBlock[] = isEncrypted
@@ -648,7 +672,21 @@ export function NoteWorkspaceApp() {
               content: JSON.stringify({ version: 1, paper: 'dots', strokes: [] }),
             },
           ]
-        : [{ id: `blk_${Date.now()}`, type: 'paragraph', content: '' }];
+        : isDiagram
+          ? [
+              {
+                id: `dia_${Date.now()}`,
+                type: 'diagram',
+                content: JSON.stringify({
+                  version: 1,
+                  showGrid: true,
+                  snapToGrid: true,
+                  nodes: [],
+                  edges: [],
+                }),
+              },
+            ]
+          : [{ id: `blk_${Date.now()}`, type: 'paragraph', content: '' }];
 
     const closeLeftOnPhone = () => {
       if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -664,7 +702,11 @@ export function NoteWorkspaceApp() {
         authorId: user?.id || 'offline',
         title,
         blocks: initialBlocks,
-        plainText: isBoard ? 'Bảng trắng viết vẽ (Whiteboard)' : '',
+        plainText: isBoard
+          ? 'Bảng trắng viết vẽ (Whiteboard)'
+          : isDiagram
+            ? 'Biểu đồ (Diagram)'
+            : '',
         tags: [],
         isEncrypted,
         encryptedPayload: null,
@@ -1349,6 +1391,24 @@ export function NoteWorkspaceApp() {
                         </span>
                       </span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateNote(false, undefined, 'diagram')}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center gap-2.5 text-left transition"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                        <Workflow className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-[var(--text-primary)]">
+                          Biểu đồ (draw.io)
+                        </span>
+                        <span className="block text-[10px] text-[var(--text-muted)] truncate">
+                          Flowchart, sơ đồ hệ thống, mũi tên
+                        </span>
+                      </span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -1613,6 +1673,8 @@ export function NoteWorkspaceApp() {
                           <Lock className="w-3 h-3 text-amber-500 shrink-0" />
                         ) : isWhiteboardNote(n) ? (
                           <PenTool className="w-3 h-3 text-emerald-500 shrink-0" />
+                        ) : isDiagramNote(n) ? (
+                          <Workflow className="w-3 h-3 text-sky-500 shrink-0" />
                         ) : n.isPinned ? (
                           <Pin className="w-3 h-3 text-[var(--accent)] shrink-0" />
                         ) : (
@@ -2004,11 +2066,46 @@ export function NoteWorkspaceApp() {
             </div>
           </header>
 
-          {/* Editor or Whiteboard Body */}
-          <main className={`flex-1 ${activeNote && isWhiteboardNote(activeNote) ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          {/* Editor, Whiteboard, or Diagram Body */}
+          <main
+            className={`flex-1 ${
+              activeNote && (isWhiteboardNote(activeNote) || isDiagramNote(activeNote))
+                ? 'overflow-hidden'
+                : 'overflow-y-auto'
+            }`}
+          >
             {activeNote ? (
               isWhiteboardNote(activeNote) ? (
                 <WhiteboardEditor
+                  note={activeNote}
+                  darkMode={darkMode}
+                  onChangeTitle={(title) =>
+                    persistActiveNoteContent(activeNote, title, activeNote.blocks)
+                  }
+                  onSaveBlocks={(blocks) =>
+                    persistActiveNoteContent(activeNote, activeNote.title, blocks, null)
+                  }
+                  onAddTag={async (tag) => {
+                    const updatedTags = Array.from(new Set([...activeNote.tags, tag]));
+                    setNotes((prev) =>
+                      prev.map((n) => (n.id === activeNote.id ? { ...n, tags: updatedTags } : n))
+                    );
+                    if (!simulatedOffline) {
+                      await api.updateNoteMetadata(activeNote.id, { tags: updatedTags });
+                    }
+                  }}
+                  onRemoveTag={async (tag) => {
+                    const updatedTags = activeNote.tags.filter((t) => t !== tag);
+                    setNotes((prev) =>
+                      prev.map((n) => (n.id === activeNote.id ? { ...n, tags: updatedTags } : n))
+                    );
+                    if (!simulatedOffline) {
+                      await api.updateNoteMetadata(activeNote.id, { tags: updatedTags });
+                    }
+                  }}
+                />
+              ) : isDiagramNote(activeNote) ? (
+                <DiagramEditor
                   note={activeNote}
                   darkMode={darkMode}
                   onChangeTitle={(title) =>
@@ -2121,6 +2218,13 @@ export function NoteWorkspaceApp() {
                     className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-medium flex items-center gap-1.5"
                   >
                     <PenTool className="w-3.5 h-3.5" /> + Bảng trắng viết vẽ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateNote(false, undefined, 'diagram')}
+                    className="px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-medium flex items-center gap-1.5"
+                  >
+                    <Workflow className="w-3.5 h-3.5" /> + Biểu đồ (draw.io)
                   </button>
                 </div>
               </div>

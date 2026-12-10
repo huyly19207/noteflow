@@ -144,6 +144,8 @@ export function renderSafeNoteHtml(
           return `<hr />`;
         case 'whiteboard':
           return `<blockquote>[Bảng trắng viết vẽ — hãy dùng nút Xuất PNG trực tiếp trên bảng trắng]</blockquote>`;
+        case 'diagram':
+          return `<blockquote>[Biểu đồ (draw.io) — hãy dùng nút Xuất SVG/PNG trực tiếp trên trình tạo biểu đồ]</blockquote>`;
         default:
           return `<p>${content}</p>`;
       }

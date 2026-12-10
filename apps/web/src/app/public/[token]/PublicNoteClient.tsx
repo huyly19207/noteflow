@@ -13,6 +13,11 @@ const WhiteboardEditor = dynamic(
   { ssr: false }
 );
 
+const DiagramEditor = dynamic(
+  () => import('@/components/DiagramEditor').then((m) => m.DiagramEditor),
+  { ssr: false }
+);
+
 export function PublicNoteClient({ initialToken }: { initialToken?: string }) {
   const params = useParams<{ token?: string }>();
   const token = params?.token || initialToken || '';
@@ -162,7 +167,7 @@ export function PublicNoteClient({ initialToken }: { initialToken?: string }) {
             );
           }
           if (b.type === 'divider') return <hr key={b.id} className="border-[var(--border-subtle)]" />;
-          if (b.type === 'whiteboard') {
+          if (b.type === 'whiteboard' || b.type === 'diagram') {
             const syntheticNote: NoteDTO = {
               id: token,
               workspaceId: '',
@@ -183,7 +188,11 @@ export function PublicNoteClient({ initialToken }: { initialToken?: string }) {
             };
             return (
               <div key={b.id} className="h-[520px] rounded-2xl overflow-hidden border border-[var(--border-subtle)]">
-                <WhiteboardEditor note={syntheticNote} darkMode={false} readOnly />
+                {b.type === 'whiteboard' ? (
+                  <WhiteboardEditor note={syntheticNote} darkMode={false} readOnly />
+                ) : (
+                  <DiagramEditor note={syntheticNote} darkMode={false} readOnly />
+                )}
               </div>
             );
           }

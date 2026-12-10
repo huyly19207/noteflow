@@ -26,8 +26,50 @@ export const BlockTypeSchema = z.enum([
   'mermaid',
   'image',
   'whiteboard',
+  'diagram',
 ]);
 export type BlockType = z.infer<typeof BlockTypeSchema>;
+
+export type DiagramNodeShape =
+  | 'rect'
+  | 'rounded'
+  | 'diamond'
+  | 'ellipse'
+  | 'database'
+  | 'parallelogram'
+  | 'cloud'
+  | 'text';
+
+export interface DiagramNode {
+  id: string;
+  shape: DiagramNodeShape;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label: string;
+  fill: string;
+  stroke: string;
+  fontSize?: number;
+}
+
+export interface DiagramEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  label?: string;
+  style?: 'solid' | 'dashed';
+  curved?: boolean;
+  color?: string;
+}
+
+export interface DiagramSceneData {
+  version: 1;
+  showGrid: boolean;
+  snapToGrid: boolean;
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+}
 
 export type WhiteboardPaperPattern = 'blank' | 'dots' | 'grid' | 'ruled';
 export type WhiteboardToolType =

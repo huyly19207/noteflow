@@ -65,6 +65,23 @@ export function blocksToPlainText(blocks: NoteBlock[]): string {
       if (block.type === 'whiteboard') {
         return 'Bảng trắng viết vẽ (Whiteboard)';
       }
+      if (block.type === 'diagram') {
+        try {
+          const parsed = JSON.parse(block.content) as {
+            nodes?: { label?: string }[];
+            edges?: { label?: string }[];
+          };
+          const labels = [
+            ...(parsed.nodes ?? []).map((n) => n.label || ''),
+            ...(parsed.edges ?? []).map((e) => e.label || ''),
+          ]
+            .map((s) => s.trim())
+            .filter(Boolean);
+          return labels.length > 0 ? `Biểu đồ: ${labels.join(' · ')}` : 'Biểu đồ (Diagram)';
+        } catch {
+          return 'Biểu đồ (Diagram)';
+        }
+      }
       return block.content.trim();
     })
     .filter(Boolean)
@@ -134,6 +151,19 @@ export function blocksToMarkdown(title: string, blocks: NoteBlock[]): string {
       case 'whiteboard':
         lines.push('> [Bảng trắng viết vẽ — mở trên NoteFlow để xem & chỉnh sửa]');
         break;
+      case 'diagram': {
+        let summary = 'Biểu đồ (draw.io)';
+        try {
+          const parsed = JSON.parse(block.content) as { nodes?: unknown[]; edges?: unknown[] };
+          const nCount = Array.isArray(parsed.nodes) ? parsed.nodes.length : 0;
+          const eCount = Array.isArray(parsed.edges) ? parsed.edges.length : 0;
+          summary = `Biểu đồ (draw.io — ${nCount} khối, ${eCount} kết nối)`;
+        } catch {
+          // Keep default summary
+        }
+        lines.push(`> [${summary} — mở trên NoteFlow để xem & chỉnh sửa]`);
+        break;
+      }
       default:
         lines.push(block.content);
         break;
